@@ -1,0 +1,31 @@
+{
+  "name": "local-vps-panel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "sh local-panel/start.sh",
+    "local": "npm start --",
+    "build": "vue-tsc --noEmit -p local-panel/tsconfig.json && vite build --config local-panel/vite.config.ts",
+    "local:build": "npm run build"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
+    "echarts": "^6.1.0",
+    "element-plus": "^2.14.9",
+    "qrcode": "^1.5.4",
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/qrcode": "^1.5.5",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.0",
+    "vue-tsc": "^3.2.0"
+  },
+  "description": "在本地通过 SSH 管理 VPS、部署节点、验证链路并生成客户端配置。",
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

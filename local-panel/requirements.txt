@@ -1,0 +1,4 @@
+cryptography>=45,<51
+paramiko>=4,<6
+PyYAML>=6,<7
+apprise>=1.9,<2

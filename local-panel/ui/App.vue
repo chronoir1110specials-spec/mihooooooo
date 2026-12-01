@@ -1,0 +1,1095 @@
+<script setup lang="ts">
+import { tr, language } from './locale'
+import en from 'element-plus/es/locale/lang/en'
+import zh from 'element-plus/es/locale/lang/zh-cn'
+import QRCode from 'qrcode'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { defineAsyncComponent } from 'vue'
+const Overview = defineAsyncComponent(() => import('./Overview.vue'))
+import WorkspaceSettings from './WorkspaceSettings.vue'
+import Chains from './Chains.vue'
+import QrGenerator from './QrGenerator.vue'
+import InstanceDialog from './InstanceDialog.vue'
+import ControlCenter from './ControlCenter.vue'
+import { ElMessageBox } from 'element-plus'
+import {
+  Monitor,
+  Grid,
+  Connection,
+  Lock,
+  Moon,
+  Sunny,
+  Download,
+  SetUp,
+  Plus,
+  Key,
+  Collection,
+  User,
+  Tickets,
+  Message,
+  DataLine,
+  Document,
+  Timer,
+} from '@element-plus/icons-vue'
+
+type NodeRecord = {
+  internalExit?: boolean
+  exitNode?: string
+  name: string
+  checked: string
+  id: string
+  protocol: string
+  port: number
+  status: string
+}
+type Machine = {
+  id: string
+  name: string
+  host: string
+  port: number
+  user: string
+  auth: string
+  keyfile: string
+  expires: string
+  quotaGB: number
+  region: string
+  tags: string[]
+  pin: string
+  nodes: NodeRecord[]
+}
+const initial = () => ({
+  id: '',
+  name: '',
+  host: '',
+  port: 22,
+  user: 'root',
+  auth: 'key',
+  keyfile: '',
+  secret: '',
+  expires: '',
+  quotaGB: 0,
+  region: '',
+  tags: [] as string[],
+})
+const form = reactive(initial())
+const machines = ref<Machine[]>([]),
+  selected = ref(''),
+  editing = ref(false)
+const machine = computed(() =>
+  machines.value.find((m) => m.id === selected.value),
+)
+const ready = ref(false),
+  unlocked = ref(false),
+  exists = ref(false),
+  master = ref('')
+const message = ref(''),
+  failed = ref(false),
+  busy = ref(false),
+  candidate = ref('')
+const protocol = ref('vless'),
+  nodePort = ref(443),
+  sni = ref('www.microsoft.com')
+const sharePort = ref(8766)
+const protocols: Record<string, string> = {
+  vless: 'VLESS + REALITY',
+  hysteria2: 'Hysteria2',
+  'vless-ws': 'VLESS + WebSocket + TLS',
+  vmess: 'VMess',
+  trojan: 'Trojan',
+  shadowsocks: 'Shadowsocks',
+  anytls: 'AnyTLS',
+  tuic: 'TUIC',
+  mieru: 'Mieru',
+  trusttunnel: 'TrustTunnel',
+  shadowquic: 'ShadowQUIC',
+  snell: 'Snell',
+  sudoku: 'Sudoku',
+  http: 'HTTP',
+  socks: 'SOCKS5',
+  mixed: 'Mixed',
+}
+const label = (p: string) => protocols[p] || p
+const credentials = reactive({ current: '', password: '' })
+const batchReport = ref(''),
+  batchVersion = ref('')
+async function batchUpgrade() {
+  if (!(await confirmed('逐一升级选中的节点，每个服务会重启。'))) return
+  return task(async () => {
+    const report: string[] = []
+    for (const m of machines.value) {
+      for (const n of m.nodes.filter((n) => selections.value.includes(n.id))) {
+        try {
+          const v = await api<string>('service', {
+            id: m.id,
+            nodeId: n.id,
+            operation: 'upgrade',
+            version: batchVersion.value,
+          })
+          report.push(n.name + ' · ' + v)
+        } catch (e) {
+          report.push(n.name + ' · ' + (e as Error).message)
+        }
+      }
+    }
+    batchReport.value = report.join('\n')
+    await refresh()
+  })
+}
+async function rekey() {
+  if (!(await confirmed('更换资料库主密码？已有备份仍需要原密码。'))) return
+  return task(async () => {
+    await api('change-password', credentials)
+    credentials.current = ''
+    credentials.password = ''
+    message.value = '主密码已更新'
+  })
+}
+const codeOpen = ref(false),
+  codeImage = ref(''),
+  codeText = ref(''),
+  codeName = ref('')
+const palette = ref(localStorage.getItem('vps-accent') || '#316b61')
+watch(
+  palette,
+  (color) => {
+    if (/^#[0-9a-f]{6}$/i.test(color)) {
+      document.documentElement.style.setProperty('--el-color-primary', color)
+      localStorage.setItem('vps-accent', color)
+    }
+  },
+  { immediate: true },
+)
+try {
+  const t = JSON.parse(localStorage.getItem('vps-palette') || '{}')
+  for (const [k, css] of Object.entries({
+    accent: '--el-color-primary',
+    rail: '--rail',
+    panel: '--panel',
+    background: '--page',
+  })) {
+    if (/^#[a-f0-9]{6}$/i.test(t[k] || ''))
+      document.documentElement.style.setProperty(css, t[k])
+  }
+} catch {}
+const inspectNode = ref<NodeRecord>(),
+  inspectOpen = ref(false)
+const section = ref('机器管理')
+const theme = ref(localStorage.getItem('vps-theme') || 'light')
+watch(
+  theme,
+  (t) => {
+    document.documentElement.classList.toggle('dark', t === 'dark')
+    localStorage.setItem('vps-theme', t)
+  },
+  { immediate: true },
+)
+const nav = [
+  { title: '运行总览', icon: DataLine },
+  { title: '机器管理', icon: Monitor },
+  { title: '线路与落地', icon: Connection },
+  { title: '节点合集', icon: Collection },
+  { title: '生成二维码', icon: Grid },
+  { title: '订阅用户', icon: User },
+  { title: '配置模板', icon: Document },
+  { title: '证书中心', icon: Tickets },
+  { title: '通知渠道', icon: Message },
+  { title: '流量与事件', icon: DataLine },
+  { title: '任务与订阅设置', icon: Timer },
+  { title: '规则与 GeoData', icon: Document },
+  { title: '通知计划', icon: Timer },
+  { title: '网络集成', icon: Connection },
+  { title: '设置', icon: SetUp },
+]
+const rows = computed(() =>
+  machines.value.flatMap((m) =>
+    m.nodes.filter((n) => !n.internalExit).map((n) => ({ ...n, machine: m.name })),
+  ),
+)
+const selections = ref<string[]>([]),
+  logs = ref(''),
+  logOpen = ref(false)
+async function confirmed(text: string) {
+  try {
+    await ElMessageBox.confirm(text, '确认操作', {
+      confirmButtonText: '继续',
+      cancelButtonText: '取消',
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+function fileDownload(content: BlobPart, name: string, type = 'application/octet-stream') {
+  const url = URL.createObjectURL(new Blob([content], { type }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+function exportGroup() {
+  return task(async () =>
+    fileDownload(
+      await api<string>('collection', { nodes: selections.value }),
+      '节点合集.yaml',
+    ),
+  )
+}
+function backup() {
+  return task(async () => {
+    const b = atob(await api<string>('backup'))
+    fileDownload(
+      Uint8Array.from(b, (c) => c.charCodeAt(0)),
+      'inventory.enc',
+    )
+  })
+}
+async function manage(n: NodeRecord, operation: string) {
+  if (operation === 'up') {
+    const m = machine.value
+    if (!m) return
+    const ids = m.nodes.map((x) => x.id),
+      i = ids.indexOf(n.id)
+    if (i < 1) return
+    ;[ids[i], ids[i - 1]] = [ids[i - 1], ids[i]]
+    return task(async () => {
+      await api('node-order', { id: m.id, ids })
+      await refresh()
+    })
+  }
+  if (operation === 'discard') {
+    if (await confirmed('丢弃这条本地草稿？'))
+      return task(async () => {
+        await api('discard-draft', { id: selected.value, nodeId: n.id })
+        await refresh()
+      })
+    return
+  }
+  if (operation === 'detail') {
+    inspectNode.value = n
+    inspectOpen.value = true
+    return
+  }
+  const labels: Record<string, string> = {
+    restart: '重启',
+    start: '启动',
+    stop: '停止',
+    enable: '开机启用',
+    disable: '开机停用',
+    uninstall: '卸载',
+  }
+  if (
+    labels[operation] &&
+    !(await confirmed(
+      `${labels[operation]} ${machine.value?.name} 上的 ${n.name}？`,
+    ))
+  )
+    return
+  return task(async () => {
+    const result = await api<string>('service', {
+      id: selected.value,
+      nodeId: n.id,
+      operation,
+    })
+    if (operation === 'share') {
+      await showQr(result, n.name)
+    } else if (operation === 'test-proxy') {
+      message.value = result
+    } else if (operation === 'logs') {
+      logs.value = result || '暂无日志'
+      logOpen.value = true
+    } else {
+      await refresh()
+      message.value = '实例状态已更新'
+    }
+  })
+}
+async function api<T = unknown>(action: string, data: object = {}): Promise<T> {
+  const response = await fetch('/api/' + action, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  })
+  const payload = await response.json()
+  if (!response.ok) {
+    if (response.status === 401) {
+      unlocked.value = false
+      machines.value = []
+      Object.assign(form, initial())
+    }
+    throw new Error(payload.error || '操作失败')
+  }
+  return payload.result
+}
+async function refresh() {
+  machines.value = await api<Machine[]>('list')
+  if (!machine.value) selected.value = machines.value[0]?.id || ''
+}
+async function task(fn: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
+  message.value = ''
+  failed.value = false
+  try {
+    await fn()
+  } catch (e) {
+    failed.value = true
+    message.value = e instanceof Error ? e.message : '操作失败'
+  } finally {
+    busy.value = false
+  }
+}
+onMounted(() =>
+  task(async () => {
+    const status = await (await fetch('/api/status')).json()
+    sharePort.value = status.sharePort || 8766
+    exists.value = status.exists
+    unlocked.value = status.authenticated
+    if (unlocked.value) await refresh()
+    ready.value = true
+  }),
+)
+function unlock() {
+  return task(async () => {
+    await api('unlock', { password: master.value })
+    master.value = ''
+    exists.value = true
+    unlocked.value = true
+    await refresh()
+  })
+}
+function lock() {
+  return task(async () => {
+    await api('lock')
+    logs.value = ''
+    logOpen.value = false
+    selections.value = []
+    section.value = '机器管理'
+    unlocked.value = false
+    machines.value = []
+    editing.value = false
+    candidate.value = ''
+    Object.assign(form, initial())
+  })
+}
+function choose(id: string) {
+  selected.value = id
+  editing.value = false
+  candidate.value = ''
+  message.value = ''
+  Object.assign(form, initial())
+}
+function edit(current?: Machine) {
+  Object.assign(form, initial())
+  if (current)
+    for (const key of [
+      'id',
+      'name',
+      'host',
+      'port',
+      'user',
+      'auth',
+      'keyfile',
+      'region',
+      'tags',
+      'expires',
+      'quotaGB',
+    ] as const)
+      Object.assign(form, { [key]: current[key] })
+  editing.value = true
+  candidate.value = ''
+  message.value = ''
+}
+function save() {
+  return task(async () => {
+    const newId = await api<string>('save', form)
+    await refresh()
+    choose(newId)
+    message.value = '连接记录已保存'
+  })
+}
+async function remove() {
+  if (
+    !(await confirmed(
+      '从本机删除这台 VPS 的 SSH 记录和节点导出资料？远端服务会继续运行。',
+    ))
+  )
+    return
+  return task(async () => {
+    await api('delete', { id: selected.value })
+    await refresh()
+    choose(selected.value)
+    message.value = '已删除本地记录'
+  })
+}
+async function orderMachine() {
+  const ids = machines.value.map((m) => m.id),
+    pos = ids.indexOf(selected.value)
+  if (pos <= 0) return
+  ;[ids[pos], ids[pos - 1]] = [ids[pos - 1], ids[pos]]
+  return task(async () => {
+    await api('machine-order', { ids })
+    await refresh()
+  })
+}
+async function resetMachine() {
+  if (!(await confirmed('将这台 VPS 的套餐用量从当前采样重新计数？'))) return
+  return task(async () => {
+    await api('machine-reset', { id: selected.value })
+    message.value = '机器用量已归零'
+  })
+}
+function draft() {
+  return task(async () => {
+    logs.value = await api<string>('draft', {
+      id: selected.value,
+      nodePort: nodePort.value,
+      protocol: protocol.value,
+      sni: sni.value,
+    })
+    logOpen.value = true
+    await refresh()
+  })
+}
+function fingerprint() {
+  return task(async () => {
+    candidate.value = await api<string>('probe', { id: selected.value })
+  })
+}
+function trust() {
+  return task(async () => {
+    await api('trust', { id: selected.value, fingerprint: candidate.value })
+    candidate.value = ''
+    await refresh()
+    message.value = '已保存主机指纹'
+  })
+}
+function test() {
+  return task(async () => {
+    message.value =
+      'SSH 登录成功 · ' +
+      (await api<string>('test', { id: selected.value }))
+        .split('\n')
+        .join(' · ')
+  })
+}
+async function deploy(node?: NodeRecord) {
+  const m = machine.value
+  if (
+    !m ||
+    !(await confirmed(
+      `在 ${m.name}（${m.host}）部署 ${label(node?.protocol || protocol.value)}，端口 ${node?.port || nodePort.value}？`,
+    ))
+  )
+    return
+  return task(async () => {
+    message.value = '正在连接 VPS、校验内核并启动服务…'
+    try {
+      await api(node ? 'retry' : 'deploy', {
+        id: m.id,
+        nodeId: node?.id,
+        protocol: protocol.value,
+        nodePort: nodePort.value,
+        sni: sni.value,
+      })
+      message.value = '服务已启动，远端已监听指定端口'
+    } finally {
+      await refresh()
+    }
+  })
+}
+function download() {
+  return task(async () => {
+    const content = await api<string>('export', { id: selected.value })
+    const url = URL.createObjectURL(
+      new Blob([content], { type: 'application/yaml' }),
+    )
+    const a = document.createElement('a')
+    a.href = url
+    a.download = (machine.value?.name || 'nodes') + '.yaml'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  })
+}
+async function showQr(uri: string, name: string) {
+  const png = await QRCode.toDataURL(uri, { width: 720, margin: 4, errorCorrectionLevel: 'M' })
+  codeName.value = name
+  codeText.value = uri
+  codeImage.value = png
+  codeOpen.value = true
+}
+function downloadQr() {
+  const bytes = Uint8Array.from(atob(codeImage.value.split(',')[1]), (c) => c.charCodeAt(0))
+  const name = codeName.value.replace(/[\\/:*?"<>|]/g, '_')
+  fileDownload(bytes, name + '-Shadowrocket.png', 'image/png')
+}
+function clearCode() {
+  codeName.value = ''
+  codeImage.value = ''
+  codeText.value = ''
+}
+</script>
+
+<template>
+  <el-config-provider :locale="language === 'en' ? en : zh"
+    ><div class="shell">
+      <aside class="rail">
+        <div class="brand">
+          <el-icon class="brand-mark"><Connection /></el-icon
+          >{{ tr('VPS 管理台') }}
+        </div>
+        <el-menu
+          v-if="unlocked"
+          :default-active="section"
+          @select="section = $event"
+          ><el-menu-item
+            v-for="item in nav"
+            :key="item.title"
+            :index="item.title"
+            :disabled="busy"
+            ><el-icon><component :is="item.icon" /></el-icon
+            >{{ tr(item.title) }}</el-menu-item
+          ></el-menu
+        >
+        <div class="rail-bottom">
+          <span class="dot"></span>{{ tr('本地工作区') }}
+        </div>
+      </aside>
+      <div class="workspace">
+        <header>
+          <span>{{ tr(unlocked ? section : '本地资料库') }}</span>
+          <div class="actions">
+            <el-button @click="language = language === 'en' ? 'zh' : 'en'">{{
+              language === 'en' ? '中文' : 'English'
+            }}</el-button><el-button
+              circle
+              :icon="theme === 'light' ? Moon : Sunny"
+              :aria-label="tr('切换主题')"
+              @click="theme = theme === 'light' ? 'dark' : 'light'"
+            /><el-button
+              v-if="unlocked"
+              :icon="Lock"
+              :disabled="busy"
+              @click="lock"
+              >{{ tr('锁定') }}</el-button
+            >
+          </div>
+        </header>
+        <main>
+          <el-alert
+            v-if="message"
+            :type="failed ? 'error' : 'success'"
+            :title="message"
+            show-icon
+            :closable="false"
+            role="status"
+          />
+          <section v-if="ready && !unlocked" class="unlock panel">
+            <el-icon class="lock-symbol"><Key /></el-icon>
+            <h1>{{ tr(exists ? '解锁管理台' : '创建本地资料库') }}</h1>
+            <p>
+              {{
+                tr(
+                  exists
+                    ? '输入主密码，访问本机保存的 SSH 连接和节点。'
+                    : '设置至少 12 个字符的主密码，用于加密 SSH 凭据和节点资料。',
+                )
+              }}
+            </p>
+            <el-form label-position="top" @submit.prevent="unlock"
+              ><el-form-item :label="tr('主密码')"
+                ><el-input
+                  v-model="master"
+                  type="password"
+                  show-password
+                  :autocomplete="exists ? 'current-password' : 'new-password'"
+                  required /></el-form-item
+              ><el-button type="primary" native-type="submit" :loading="busy">{{
+                tr(exists ? '解锁' : '创建资料库')
+              }}</el-button></el-form
+            >
+          </section>
+          <template v-if="unlocked">
+            <template v-if="section === '机器管理'">
+              <div class="heading">
+                <div>
+                  <h1>{{ tr('机器管理') }}</h1>
+                  <p>
+                    {{ machines.length }}{{ tr('台 VPS ·') }}{{ rows.length
+                    }}{{ tr('个节点') }}
+                  </p>
+                </div>
+                <el-button
+                  type="primary"
+                  :icon="Plus"
+                  :disabled="busy"
+                  @click="edit()"
+                  >{{ tr('新增 VPS') }}</el-button
+                >
+              </div>
+              <div class="columns">
+                <section class="panel inventory">
+                  <h2>{{ tr('SSH 连接') }}</h2>
+                  <el-empty
+                    v-if="!machines.length"
+                    :description="tr('暂无连接')"
+                    :image-size="54"
+                  />
+                  <button
+                    v-for="m in machines"
+                    :key="m.id"
+                    class="machine"
+                    :class="{ chosen: selected === m.id }"
+                    :disabled="busy"
+                    @click="choose(m.id)"
+                  >
+                    <el-icon><Monitor /></el-icon
+                    ><span
+                      ><b>{{ m.name }}</b
+                      ><small>{{ m.host }} · {{ m.port }}</small></span
+                    >
+                  </button>
+                </section>
+                <section v-if="machine" class="panel detail">
+                  <div class="heading">
+                    <div>
+                      <h2>{{ machine.name }}</h2>
+                      <p class="mono">
+                        {{ machine.user }}@{{ machine.host }} ·
+                        {{ machine.port }}
+                      </p>
+                    </div>
+                    <div class="actions">
+                      <el-button :disabled="busy" @click="edit(machine)">{{
+                        tr('编辑')
+                      }}</el-button><el-button
+                        :disabled="busy || machines[0]?.id === selected"
+                        @click="orderMachine"
+                        >{{ tr('上移') }}</el-button
+                      ><el-button :disabled="busy" @click="resetMachine">{{
+                        tr('用量归零')
+                      }}</el-button
+                      ><el-button
+                        type="danger"
+                        plain
+                        :disabled="busy"
+                        @click="remove"
+                        >{{ tr('删除') }}</el-button
+                      >
+                    </div>
+                  </div>
+                  <el-tabs>
+                    <el-tab-pane :label="tr('节点实例')"
+                      ><div class="subhead">
+                        <h3>{{ tr('部署记录') }}</h3>
+                        <el-button
+                          :disabled="
+                            busy ||
+                            !machine.nodes.some((n) => n.status === '运行中')
+                          "
+                          :icon="Download"
+                          @click="download"
+                          >{{ tr('单机 YAML') }}</el-button
+                        >
+                      </div>
+                      <el-table
+                        :data="machine.nodes"
+                        :empty-text="tr('尚无部署记录')"
+                        ><el-table-column
+                          :label="tr('协议 / 端口')"
+                          min-width="160"
+                          ><template #default="{ row }"
+                            ><b>{{ label(row.protocol) }}</b
+                            ><small>{{ row.port }}</small></template
+                          ></el-table-column
+                        ><el-table-column
+                          :label="tr('最近状态')"
+                          min-width="110"
+                          ><template #default="{ row }"
+                            ><el-tag
+                              :type="
+                                row.status === '运行中' ? 'success' : 'info'
+                              "
+                              >{{ tr(row.status) }}</el-tag
+                            ><small v-if="row.checked">{{
+                              new Date(row.checked).toLocaleString()
+                            }}</small></template
+                          ></el-table-column
+                        >
+                        <el-table-column :label="tr('操作')" min-width="140"
+                          ><template #default="{ row }"
+                            ><el-button
+                              link
+                              type="primary"
+                              :disabled="busy"
+                              @click="manage(row, 'inspect')"
+                              >{{ tr('刷新') }}</el-button
+                            ><el-dropdown
+                              trigger="click"
+                              :disabled="busy"
+                              @command="
+                                (cmd: string) =>
+                                  cmd === 'retry'
+                                    ? deploy(row)
+                                    : manage(row, cmd)
+                              "
+                              ><el-button link>{{ tr('管理 ▾') }}</el-button
+                              ><template #dropdown
+                                ><el-dropdown-menu
+                                  ><el-dropdown-item
+                                    v-for="[k, v] in [
+                                      ['detail', '配置与内核'],
+                                      ['up', '上移'],
+                                      ['test-proxy', '检测实际出口'],
+                                      ['share', '分享二维码'],
+                                      ['logs', '日志'],
+                                      ['start', '启动'],
+                                      ['stop', '停止'],
+                                      ['restart', '重启'],
+                                      ['enable', '开机启用'],
+                                      ['disable', '开机停用'],
+                                      ['uninstall', '卸载'],
+                                    ]"
+                                    :key="k"
+                                    :command="k"
+                                    >{{ tr(v) }}</el-dropdown-item
+                                  ><el-dropdown-item
+                                    v-if="row.status === '待部署'"
+                                    command="discard"
+                                    >{{ tr('丢弃草稿') }}</el-dropdown-item
+                                  ><el-dropdown-item
+                                    v-if="
+                                      ['待复核', '待部署'].includes(row.status)
+                                    "
+                                    command="retry"
+                                    >{{ tr('重试部署') }}</el-dropdown-item
+                                  ></el-dropdown-menu
+                                ></template
+                              ></el-dropdown
+                            ></template
+                          ></el-table-column
+                        ></el-table
+                      >
+                      <h3 class="form-heading">{{ tr('部署新节点') }}</h3>
+                      <el-form
+                        label-position="top"
+                        :disabled="busy || !machine.pin"
+                        @submit.prevent="deploy()"
+                        ><div class="pair">
+                          <el-form-item :label="tr('协议')"
+                            ><el-select
+                              v-model="protocol"
+                              :aria-label="tr('协议')"
+                              ><el-option
+                                v-for="(v, k) in protocols"
+                                :key="k"
+                                :label="v"
+                                :value="k" /></el-select></el-form-item
+                          ><el-form-item :label="tr('端口')"
+                            ><el-input-number
+                              v-model="nodePort"
+                              :min="1"
+                              :max="65535"
+                              controls-position="right"
+                          /></el-form-item>
+                        </div>
+                        <el-form-item
+                          v-if="['vless', 'shadowquic'].includes(protocol)"
+                          :label="tr('握手域名')"
+                          ><el-input v-model="sni" /></el-form-item
+                        ><el-button type="primary" native-type="submit">{{
+                          tr('部署到这台 VPS')
+                        }}</el-button
+                        ><el-button @click="draft">{{
+                          tr('保存并预览草稿')
+                        }}</el-button></el-form
+                      >
+                      <p v-if="!machine.pin">
+                        {{ tr('首次部署前，请在「SSH 认证」中核对主机指纹。') }}
+                      </p>
+                    </el-tab-pane>
+                    <el-tab-pane :label="tr('同步授权')"
+                      ><p>
+                        {{
+                          tr(
+                            '将用户授权、证书和服务端模板同步到这台机器的运行中实例。配置变更会重启对应服务。',
+                          )
+                        }}
+                      </p>
+                      <el-button
+                        :disabled="busy || !machine.pin"
+                        @click="
+                          task(async () => {
+                            await api('sync', { id: selected })
+                            await refresh()
+                            message = '授权已同步'
+                          })
+                        "
+                        >{{ tr('同步这台机器') }}</el-button
+                      ></el-tab-pane
+                    ><el-tab-pane :label="tr('SSH 认证')"
+                      ><p>
+                        {{
+                          tr(
+                            machine.auth === 'key'
+                              ? '本机私钥认证'
+                              : '密码认证',
+                          )
+                        }}
+                      </p>
+                      <code>{{
+                        candidate || machine.pin || '尚未核对指纹'
+                      }}</code>
+                      <p v-if="candidate">
+                        {{ tr('请与服务商控制台显示的 SSH 主机指纹核对。') }}
+                      </p>
+                      <div class="actions">
+                        <el-button :disabled="busy" @click="fingerprint">{{
+                          tr('获取主机指纹')
+                        }}</el-button><el-button
+                          v-if="candidate"
+                          :disabled="busy"
+                          @click="trust"
+                          >{{ tr('指纹一致，保存') }}</el-button
+                        ><el-button
+                          :disabled="busy || !machine.pin"
+                          @click="test"
+                          >{{ tr('测试 SSH 登录') }}</el-button
+                        >
+                      </div></el-tab-pane
+                    >
+                  </el-tabs>
+                </section>
+                <section v-else class="panel">
+                  <el-empty :description="tr('添加一台 VPS，开始管理节点')"
+                    ><el-button type="primary" @click="edit()">{{
+                      tr('添加连接')
+                    }}</el-button></el-empty
+                  >
+                </section>
+              </div>
+            </template>
+            <template v-if="section === '节点合集'"
+              ><div class="heading">
+                <h1>{{ tr('节点合集') }}</h1>
+                <el-button
+                  type="primary"
+                  :disabled="busy || !selections.length"
+                  :icon="Download"
+                  @click="exportGroup"
+                  >{{ tr('导出所选 YAML') }}</el-button
+                >
+              </div>
+              <div class="actions spaced">
+                <el-input
+                  v-model="batchVersion"
+                  style="max-width: 225px"
+                  :placeholder="tr('内核版本（默认最新）')"
+                /><el-button
+                  :disabled="busy || !selections.length"
+                  @click="batchUpgrade"
+                  >{{ tr('批量升级') }}</el-button
+                >
+              </div>
+              <pre v-if="batchReport">{{ batchReport }}</pre>
+              <section class="panel">
+                <el-table
+                  :data="rows"
+                  row-key="id"
+                  @selection-change="
+                    (items: NodeRecord[]) =>
+                      (selections = items.map((n) => n.id))
+                  "
+                  ><el-table-column
+                    type="selection"
+                    :selectable="
+                      (n: NodeRecord) => n.status === '运行中'
+                    " /><el-table-column
+                    prop="name"
+                    :label="tr('节点')"
+                    min-width="160" /><el-table-column
+                    prop="machine"
+                    label="VPS" /><el-table-column
+                    prop="port"
+                    :label="tr('端口')" /><el-table-column
+                    prop="status"
+                    :label="tr('状态')"
+                /></el-table></section
+            ></template>
+            <QrGenerator v-if="section === '生成二维码'"
+              :machines="machines" :busy="busy" :api="api" :task="task" :show-qr="showQr"
+            />
+            <Chains :show-qr="showQr" v-if="section === '线路与落地'" :machines="machines" :api="api" :busy="busy" :task="task" :refresh="refresh" />
+            <Overview
+              v-if="section === '运行总览'"
+              :machines="machines"
+              :api="api"
+            /><ControlCenter
+              v-if="
+                !['运行总览', '机器管理', '节点合集', '线路与落地', '生成二维码', '设置'].includes(section)
+              "
+              :page="section"
+              :machines="machines"
+              :api="api"
+              :share-port="sharePort"
+            />
+            <template v-if="section === '设置'"
+              ><div class="heading">
+                <h1>{{ tr('工作区设置') }}</h1>
+              </div>
+              <section class="panel settings">
+                <h2>{{ tr('本地资料库') }}</h2>
+                <el-color-picker
+                  v-model="palette"
+                  :predefine="['#316b61', '#516db2', '#784db9']"
+                  aria-label="Accent color"
+                />
+                <p>
+                  {{ tr('备份含 SSH 连接和节点密钥，使用当前主密码加密。') }}
+                </p>
+                <el-button :icon="Download" :disabled="busy" @click="backup">{{
+                  tr('下载加密备份')
+                }}</el-button>
+              </section>
+              <section class="panel settings">
+                <h2>{{ tr('更换主密码') }}</h2>
+                <el-form label-position="top" @submit.prevent="rekey"
+                  ><el-form-item :label="tr('原主密码')"
+                    ><el-input
+                      type="password"
+                      v-model="credentials.current"
+                      required /></el-form-item
+                  ><el-form-item :label="tr('新主密码')"
+                    ><el-input
+                      type="password"
+                      v-model="credentials.password"
+                      minlength="12"
+                      required /></el-form-item
+                  ><el-button native-type="submit" :disabled="busy">{{
+                    tr('更换主密码')
+                  }}</el-button></el-form
+                >
+              </section>
+              <WorkspaceSettings :api="api"
+            /></template>
+          </template>
+        </main>
+      </div>
+      <el-dialog
+        v-model="editing"
+        :title="tr(form.id ? '编辑 SSH 连接' : '新增 VPS')"
+        width="min(520px,94vw)"
+        destroy-on-close
+        :close-on-click-modal="false"
+        @closed="Object.assign(form, initial())"
+        ><el-form label-position="top" :disabled="busy" @submit.prevent="save">
+          <el-form-item :label="tr('机器名称')"
+            ><el-input v-model="form.name" required maxlength="80"
+          /></el-form-item>
+          <div class="pair">
+            <el-form-item :label="tr('IP 或域名')"
+              ><el-input v-model="form.host" required /></el-form-item
+            ><el-form-item :label="tr('SSH 端口')"
+              ><el-input-number
+                v-model="form.port"
+                :min="1"
+                :max="65535"
+                controls-position="right"
+            /></el-form-item>
+          </div>
+          <div class="pair">
+            <el-form-item :label="tr('SSH 用户')"
+              ><el-input v-model="form.user" required /></el-form-item
+            ><el-form-item :label="tr('认证方式')"
+              ><el-select v-model="form.auth"
+                ><el-option value="password" :label="tr('密码')" /><el-option
+                  value="key"
+                  :label="tr('私钥')" /></el-select
+            ></el-form-item>
+          </div>
+          <div class="pair">
+            <el-form-item :label="tr('地区')"
+              ><el-input v-model="form.region" /></el-form-item
+            ><el-form-item :label="tr('标签')"
+              ><el-select
+                v-model="form.tags"
+                multiple
+                filterable
+                allow-create
+                default-first-option
+            /></el-form-item>
+          </div>
+          <div class="pair">
+            <el-form-item :label="tr('到期时间')"
+              ><el-date-picker
+                v-model="form.expires"
+                value-format="YYYY-MM-DD" /></el-form-item
+            ><el-form-item :label="tr('额度（GB，0 为不限）')"
+              ><el-input-number v-model="form.quotaGB" :min="0"
+            /></el-form-item>
+          </div>
+          <el-form-item v-if="form.auth === 'key'" :label="tr('本机私钥路径')"
+            ><el-input
+              v-model="form.keyfile"
+              placeholder="~/.ssh/id_ed25519"
+              required /></el-form-item
+          ><el-form-item
+            :label="tr(form.auth === 'key' ? '私钥口令（可选）' : 'SSH 密码')"
+            ><el-input
+              v-model="form.secret"
+              type="password"
+              show-password
+              autocomplete="new-password"
+              :placeholder="form.id ? '留空沿用现有凭据' : ''"
+          /></el-form-item>
+          <el-alert
+            v-if="failed && message"
+            type="error"
+            :title="message"
+            :closable="false"
+          />
+          <div class="actions">
+            <el-button @click="editing = false">{{
+              tr('取消')
+            }}</el-button><el-button type="primary" native-type="submit">{{
+              tr('保存连接')
+            }}</el-button>
+          </div></el-form
+        ></el-dialog
+      >
+      <el-dialog
+        v-model="inspectOpen"
+        :title="tr('实例管理')"
+        destroy-on-close
+        width="min(640px,95vw)"
+        ><InstanceDialog
+          v-if="machine && inspectNode"
+          :node="inspectNode"
+          :machine="machine"
+          :machines="machines"
+          :api="api"
+          @done="refresh"
+      /></el-dialog>
+      <el-dialog
+        v-model="codeOpen"
+        :title="tr('分享二维码')"
+        width="min(430px,94vw)"
+        @closed="clearCode"
+      >
+        <p>{{ codeName }}</p>
+        <img v-if="codeImage" :src="codeImage" :alt="tr('节点二维码')" style="display:block;width:min(100%,340px);height:auto;margin:0 auto 12px" />
+        <el-input :model-value="codeText" readonly />
+        <template #footer>
+          <el-button type="primary" :disabled="!codeImage" @click="downloadQr">{{ tr('下载二维码 PNG') }}</el-button>
+        </template>
+      </el-dialog>
+      <el-dialog
+        v-model="logOpen"
+        :title="tr('操作详情')"
+        width="min(790px,94vw)"
+      >
+        <pre>{{ logs }}</pre>
+      </el-dialog>
+    </div></el-config-provider
+  >
+</template>

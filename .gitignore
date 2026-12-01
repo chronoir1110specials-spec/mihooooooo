@@ -1,0 +1,33 @@
+# Build output and local tooling
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+*.log
+
+# Local settings, encrypted inventories, SSH and ACME material
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.enc
+.ssh/
+id_rsa
+id_ed25519
+known_hosts*
+acme/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Generated client profiles, subscription links and QR exports
+/exports/
+线路与落地.yaml
+节点合集.yaml
+*-Shadowrocket.png
