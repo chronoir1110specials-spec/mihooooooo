@@ -6,6 +6,7 @@ import QRCode from 'qrcode'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { defineAsyncComponent } from 'vue'
 const Overview = defineAsyncComponent(() => import('./Overview.vue'))
+import SshSettings from './SshSettings.vue'
 import WorkspaceSettings from './WorkspaceSettings.vue'
 import Chains from './Chains.vue'
 import QrGenerator from './QrGenerator.vue'
@@ -50,6 +51,7 @@ type Machine = {
   user: string
   auth: string
   keyfile: string
+  sshPending: boolean
   expires: string
   quotaGB: number
   region: string
@@ -320,6 +322,16 @@ async function api<T = unknown>(action: string, data: object = {}): Promise<T> {
     throw new Error(payload.error || '操作失败')
   }
   return payload.result
+}
+async function applySshSettings(id: string, data: object) {
+  await task(async () => {
+    try {
+      const state = await api<string>('ssh-settings', { id, ...data })
+      message.value = state === 'committed' ? 'SSH 设置已验证并保存' : '已核对，使用原 SSH 设置'
+    } finally {
+      await refresh()
+    }
+  })
 }
 async function refresh() {
   machines.value = await api<Machine[]>('list')
@@ -856,8 +868,9 @@ function clearCode() {
                           @click="test"
                           >{{ tr('测试 SSH 登录') }}</el-button
                         >
-                      </div></el-tab-pane
-                    >
+                      </div>
+                      <SshSettings :key="machine.id" :machine="machine" :busy="busy" :apply="applySshSettings" />
+                    </el-tab-pane>
                   </el-tabs>
                 </section>
                 <section v-else class="panel">

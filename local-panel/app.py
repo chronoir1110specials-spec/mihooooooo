@@ -24,6 +24,7 @@ from chains import chain_action, invalidate, protected
 from diagnostics import test_proxy
 from policies import META, workspace, inventory, event
 from share import share_uri
+from ssh_settings import change_ssh
 from subscription import Subscription
 from schedule import monitor, deliver_notifications
 from vault import Vault
@@ -35,6 +36,7 @@ DIST = Path(__file__).parent / "dist"
 def view(machine):
     fields = ("id", "name", "host", "port", "user", "auth", "keyfile", "pin")
     return {
+        "sshPending": bool(machine.get("sshPending")),
         "expires": machine.get("expires", ""),
         "quotaGB": machine.get("quotaGB", 0),
         "tags": machine.get("tags", []),
@@ -154,6 +156,8 @@ class State:
             )
         if action == "list":
             return [view(m) for m in inventory(records)]
+        if machine and machine.get("sshPending") and action in ("save", "delete", "trust", "machine-reset"):
+            raise ValueError("请先核对上次 SSH 变更的结果")
         if action == "save":
             original_pin = machine["pin"] if machine else None
             machine = record(data, machine)
@@ -162,6 +166,8 @@ class State:
             records[machine["id"]] = machine
         elif machine is None:
             raise ValueError("请选择机器")
+        elif action == "ssh-settings":
+            return change_ssh(machine, data, records, self.vault.save)
         elif action == "draft":
             if not machine["pin"]:
                 raise ValueError("请先核对 SSH 指纹")
