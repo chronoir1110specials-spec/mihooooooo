@@ -61,17 +61,61 @@ def _validate_records(records):
             raise ValueError("机器认证方式或节点列表无效")
 
 
+def hydrate_embedded_keys(records):
+    """Opportunistically embed readable local SSH private key files into machine records."""
+    changed = False
+    for machine in inventory(records):
+        if (
+            machine.get("auth") != "key"
+            or machine.get("privateKey")
+            or not machine.get("keyfile")
+        ):
+            continue
+        path = Path(machine["keyfile"]).expanduser()
+        if not path.is_file():
+            continue
+        try:
+            raw = path.read_bytes()
+            text = raw.decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if 0 < len(raw) <= MAX_SSH_KEY_BYTES and text.strip():
+            machine["privateKey"] = text.replace("\r\n", "\n").strip() + "\n"
+            if not machine.get("keyName"):
+                machine["keyName"] = path.name[:64]
+            changed = True
+    return changed
+
+
 def export_bundle(vault, password="", include_keys=True):
     """Pack vault records and optional referenced SSH private keys into a VPS2 archive."""
     if vault.data is None or vault.key is None:
         raise ValueError("请先解锁资料库")
+    if hydrate_embedded_keys(vault.data):
+        vault.save(vault.data)
     records = copy.deepcopy(vault.data)
     if META in records and isinstance(records[META], dict):
         records[META].pop("deliveries", None)
     ssh_keys = {}
     if include_keys:
         for machine in inventory(records):
-            if machine.get("auth") != "key" or not machine.get("keyfile"):
+            if machine.get("auth") != "key":
+                continue
+            inline = str(machine.get("privateKey") or "")
+            if inline.strip():
+                raw = inline.encode("utf-8")
+                if 0 < len(raw) <= MAX_SSH_KEY_BYTES:
+                    name = str(
+                        machine.get("keyName")
+                        or (Path(machine["keyfile"]).name if machine.get("keyfile") else "")
+                        or "id_key"
+                    )[:64]
+                    ssh_keys[machine["id"]] = {
+                        "name": name,
+                        "data": base64.b64encode(raw).decode(),
+                    }
+                continue
+            if not machine.get("keyfile"):
                 continue
             path = Path(machine["keyfile"]).expanduser()
             if not path.is_file():
@@ -82,6 +126,9 @@ def export_bundle(vault, password="", include_keys=True):
                     "name": path.name[:64],
                     "data": base64.b64encode(raw).decode(),
                 }
+    else:
+        for machine in inventory(records):
+            machine.pop("privateKey", None)
     payload = {
         "version": 2,
         "exportedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -182,6 +229,14 @@ def _restore_ssh_keys(records, ssh_keys, data_dir):
             if os.path.exists(tmp):
                 os.unlink(tmp)
         machine["keyfile"] = str(target)
+        try:
+            decoded_key = raw_key.decode("utf-8")
+        except UnicodeDecodeError:
+            decoded_key = ""
+        if decoded_key.strip() and not machine.get("privateKey"):
+            machine["privateKey"] = decoded_key.replace("\r\n", "\n").strip() + "\n"
+        if not machine.get("keyName"):
+            machine["keyName"] = safe_name
         restored += 1
     return restored
 
@@ -190,12 +245,17 @@ def apply_import(vault, blob_b64, bundle_password, mode="merge", new_master=""):
     """Import unpacked records and SSH keys into an unlocked or uninitialized vault."""
     imported_records, ssh_keys = unpack_bundle(blob_b64, bundle_password)
     restored_keys = _restore_ssh_keys(imported_records, ssh_keys, vault.path.parent)
+    embedded_keys = sum(
+        1
+        for m in inventory(imported_records)
+        if m.get("auth") == "key" and bool(str(m.get("privateKey") or "").strip())
+    )
     missing_keys = sum(
         1
         for m in inventory(imported_records)
         if m.get("auth") == "key"
-        and m.get("keyfile")
-        and not Path(m["keyfile"]).is_file()
+        and not str(m.get("privateKey") or "").strip()
+        and (not m.get("keyfile") or not Path(m["keyfile"]).expanduser().is_file())
     )
     if vault.key is None:
         master = new_master or bundle_password
@@ -237,6 +297,6 @@ def apply_import(vault, blob_b64, bundle_password, mode="merge", new_master=""):
     return {
         "machines": len(machines),
         "nodes": nodes_count,
-        "sshKeys": restored_keys,
+        "sshKeys": max(restored_keys, embedded_keys),
         "missingKeys": missing_keys,
     }

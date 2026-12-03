@@ -52,6 +52,8 @@ type Machine = {
   user: string
   auth: string
   keyfile: string
+  hasPrivateKey?: boolean
+  keyName?: string
   sshPending: boolean
   expires: string
   quotaGB: number
@@ -68,6 +70,8 @@ const initial = () => ({
   user: 'root',
   auth: 'key',
   keyfile: '',
+  privateKey: '',
+  keyName: '',
   secret: '',
   expires: '',
   quotaGB: 0,
@@ -75,11 +79,16 @@ const initial = () => ({
   tags: [] as string[],
 })
 const form = reactive(initial())
+const sshKeyInput = ref<HTMLInputElement>()
+const pasteKeyOpen = ref(false)
 const machines = ref<Machine[]>([]),
   selected = ref(''),
   editing = ref(false)
 const machine = computed(() =>
   machines.value.find((m) => m.id === selected.value),
+)
+const editingMachine = computed(() =>
+  form.id ? machines.value.find((m) => m.id === form.id) : undefined,
 )
 const ready = ref(false),
   unlocked = ref(false),
@@ -490,6 +499,7 @@ function choose(id: string) {
 }
 function edit(current?: Machine) {
   Object.assign(form, initial())
+  pasteKeyOpen.value = false
   if (current)
     for (const key of [
       'id',
@@ -508,6 +518,27 @@ function edit(current?: Machine) {
   editing.value = true
   candidate.value = ''
   message.value = ''
+}
+async function pickSshKeyFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (file.size > 32 * 1024) {
+    failed.value = true
+    message.value = tr('SSH 私钥体积不能超过 32 KB')
+    return
+  }
+  const text = (await file.text()).replace(/\r\n/g, '\n').trim()
+  if (!text) {
+    failed.value = true
+    message.value = tr('所选私钥文件内容为空')
+    return
+  }
+  failed.value = false
+  message.value = ''
+  form.privateKey = text + '\n'
+  form.keyName = file.name
 }
 function save() {
   return task(async () => {
@@ -987,11 +1018,11 @@ function clearCode() {
                     ><el-tab-pane :label="tr('SSH 认证')"
                       ><p>
                         {{
-                          tr(
-                            machine.auth === 'key'
-                              ? '本机私钥认证'
-                              : '密码认证',
-                          )
+                          machine.auth === 'key'
+                            ? machine.hasPrivateKey
+                              ? `${tr('私钥认证（已加密内嵌于资料库')}${machine.keyName ? ` · ${machine.keyName}` : ''}）`
+                              : tr('本机私钥认证')
+                            : tr('密码认证')
                         }}
                       </p>
                       <code>{{
@@ -1216,12 +1247,70 @@ function clearCode() {
               ><el-input-number v-model="form.quotaGB" :min="0"
             /></el-form-item>
           </div>
-          <el-form-item v-if="form.auth === 'key'" :label="tr('本机私钥路径')"
-            ><el-input
-              v-model="form.keyfile"
-              placeholder="~/.ssh/id_ed25519"
-              required /></el-form-item
-          ><el-form-item
+          <template v-if="form.auth === 'key'">
+            <el-form-item :label="tr('SSH 私钥（加密存入资料库，跨电脑自动装载）')">
+              <input
+                ref="sshKeyInput"
+                type="file"
+                style="display: none"
+                @change="pickSshKeyFile"
+              />
+              <div class="actions">
+                <el-button :icon="Upload" @click="sshKeyInput?.click()">{{
+                  tr('选择私钥文件')
+                }}</el-button>
+                <el-button
+                  link
+                  type="primary"
+                  @click="pasteKeyOpen = !pasteKeyOpen"
+                  >{{ tr(pasteKeyOpen ? '收起粘贴框' : '粘贴私钥文本') }}</el-button
+                >
+                <el-tag v-if="form.privateKey" type="success"
+                  >{{ tr('已载入新私钥')
+                  }}{{ form.keyName ? ` · ${form.keyName}` : '' }}</el-tag
+                >
+                <el-tag v-else-if="editingMachine?.hasPrivateKey" type="success"
+                  >{{ tr('资料库已内嵌私钥')
+                  }}{{
+                    editingMachine.keyName ? ` · ${editingMachine.keyName}` : ''
+                  }}</el-tag
+                >
+                <el-button
+                  v-if="form.privateKey"
+                  link
+                  @click="
+                    form.privateKey = '';
+                    form.keyName = ''
+                  "
+                  >{{ tr('清除重选') }}</el-button
+                >
+              </div>
+              <el-input
+                v-if="pasteKeyOpen"
+                v-model="form.privateKey"
+                type="textarea"
+                :rows="4"
+                style="margin-top: 8px"
+                placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                @input="
+                  () => {
+                    if (form.privateKey && !form.keyName) form.keyName = 'pasted_key'
+                  }
+                "
+              />
+            </el-form-item>
+            <el-form-item :label="tr('本机私钥路径（可选）')"
+              ><el-input
+                v-model="form.keyfile"
+                :placeholder="
+                  tr(
+                    form.privateKey || editingMachine?.hasPrivateKey
+                      ? '已内嵌私钥到资料库，此处可留空'
+                      : '已选文件可留空；或填 ~/.ssh/id_ed25519 自动读取并内嵌',
+                  )
+                "
+            /></el-form-item>
+          </template><el-form-item
             :label="tr(form.auth === 'key' ? '私钥口令（可选）' : 'SSH 密码')"
             ><el-input
               v-model="form.secret"

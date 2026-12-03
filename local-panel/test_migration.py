@@ -2,10 +2,16 @@ import base64
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from app import State
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
+import paramiko
+
+from app import State, view
 from migration import apply_import, unpack_bundle
 from nodes import managed_node, tls_identity
+from remote import connection, load_private_key
 from vault import Vault
 
 
@@ -145,6 +151,95 @@ class MigrationBundleTests(unittest.TestCase):
             )
             self.assertIn(mid_a, vault_b.data)
             self.assertNotIn(mid_b, vault_b.data)
+
+    def test_vault_embedded_private_key_works_across_machines_without_keyfile(self):
+        ed_key = ed25519.Ed25519PrivateKey.generate()
+        ed_pem = ed_key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.OpenSSH,
+            serialization.BestAvailableEncryption(b"key-pass-99"),
+        ).decode("utf-8")
+        pkcs8_rsa = (
+            rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            .private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            )
+            .decode("utf-8")
+        )
+        self.assertIsInstance(load_private_key(pkcs8_rsa), paramiko.RSAKey)
+
+        with (
+            tempfile.TemporaryDirectory() as src_dir,
+            tempfile.TemporaryDirectory() as dst_dir,
+        ):
+            src_vault = Vault(Path(src_dir) / "inventory.enc")
+            src_vault.unlock("src-master")
+            src_state = State(src_vault)
+            mid = src_state.action(
+                "save",
+                {
+                    "name": "Embedded-VPS",
+                    "host": "198.51.100.88",
+                    "port": 22,
+                    "user": "root",
+                    "auth": "key",
+                    "privateKey": ed_pem,
+                    "keyName": "my_ed25519",
+                    "secret": "key-pass-99",
+                },
+            )
+            public_view = view(src_vault.data[mid])
+            self.assertTrue(public_view["hasPrivateKey"])
+            self.assertEqual(public_view["keyName"], "my_ed25519")
+            self.assertNotIn("privateKey", public_view)
+
+            # Even a plain inventory.enc backup now carries the encrypted privateKey
+            enc_backup_b64 = src_state.action("backup", {})
+
+            dst_vault = Vault(Path(dst_dir) / "inventory.enc")
+            summary = apply_import(
+                dst_vault,
+                enc_backup_b64,
+                "src-master",
+                mode="replace",
+                new_master="dst-master",
+            )
+            self.assertEqual(summary["machines"], 1)
+            self.assertEqual(summary["sshKeys"], 1)
+            self.assertEqual(summary["missingKeys"], 0)
+
+            dst_state = State(dst_vault)
+            # Editing non-credential metadata on the new machine works without any local keyfile
+            dst_state.action(
+                "save",
+                {
+                    "id": mid,
+                    "name": "Embedded-VPS-Renamed",
+                    "host": "198.51.100.88",
+                    "port": 22,
+                    "user": "root",
+                    "auth": "key",
+                    "keyfile": "",
+                    "secret": "",
+                    "tags": ["migrated"],
+                },
+            )
+            restored = dst_vault.data[mid]
+            restored["pin"] = "SHA256:dummy"
+            captured = {}
+
+            def fake_connect(self_client, host, **kwargs):
+                captured["host"] = host
+                captured["pkey"] = kwargs.get("pkey")
+
+            with patch.object(paramiko.SSHClient, "connect", fake_connect):
+                with connection(restored):
+                    pass
+
+            self.assertEqual(captured["host"], "198.51.100.88")
+            self.assertIsInstance(captured["pkey"], paramiko.Ed25519Key)
 
 
 if __name__ == "__main__":

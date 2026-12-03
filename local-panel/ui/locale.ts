@@ -356,6 +356,26 @@ Object.assign(translations, {
   '迁移包文件不能超过 3 MB': 'Bundle file cannot exceed 3 MB',
   '完整覆盖将替换当前资料库中的全部记录，是否继续？':
     'Replace all existing records in this local vault?',
+  'SSH 私钥（加密存入资料库，跨电脑自动装载）':
+    'SSH private key (encrypted inside vault, auto-loaded across computers)',
+  '选择 SSH 私钥文件（加密存入资料库）':
+    'Select SSH private key file (encrypted inside vault)',
+  选择私钥文件: 'Choose private key file',
+  粘贴私钥文本: 'Paste private key',
+  收起粘贴框: 'Hide paste box',
+  已载入新私钥: 'New key loaded',
+  资料库已内嵌私钥: 'Key embedded in vault',
+  清除重选: 'Clear',
+  '本机私钥路径（可选）': 'Local private key path (optional)',
+  '已内嵌私钥到资料库，此处可留空': 'Key embedded in vault; leave empty',
+  '已选文件可留空；或填 ~/.ssh/id_ed25519 自动读取并内嵌':
+    'Leave empty if file selected, or enter ~/.ssh/id_ed25519 to read & embed',
+  '已选私钥文件，此处可留空': 'Key file selected; leave empty',
+  请选择私钥文件或输入本机私钥路径:
+    'Choose a private key file or enter a local key path',
+  'SSH 私钥体积不能超过 32 KB': 'SSH private key cannot exceed 32 KB',
+  所选私钥文件内容为空: 'Selected private key file is empty',
+  '私钥认证（已加密内嵌于资料库': 'Key auth (encrypted in vault',
 })
 
 export function tr(value: string) {

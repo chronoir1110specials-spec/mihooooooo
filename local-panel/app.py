@@ -33,15 +33,22 @@ from subscription import Subscription
 from schedule import monitor, deliver_notifications
 from vault import Vault
 from operations import service, collection
-from migration import apply_import, export_bundle
+from migration import apply_import, export_bundle, hydrate_embedded_keys
 
 DIST = Path(__file__).parent / "dist"
 
 
 def view(machine):
     fields = ("id", "name", "host", "port", "user", "auth", "keyfile", "pin")
+    has_private_key = bool(str(machine.get("privateKey") or "").strip())
+    key_name = str(
+        machine.get("keyName")
+        or (Path(machine["keyfile"]).name if machine.get("keyfile") else "")
+    )
     return {
         "sshPending": bool(machine.get("sshPending")),
+        "hasPrivateKey": has_private_key,
+        "keyName": key_name,
         "expires": machine.get("expires", ""),
         "quotaGB": machine.get("quotaGB", 0),
         "tags": machine.get("tags", []),
@@ -79,20 +86,93 @@ def record(data, old):
     auth = data["auth"]
     if auth not in ("password", "key"):
         raise ValueError("请选择 SSH 认证方式")
-    keyfile = str(Path(data.get("keyfile", "")).expanduser()) if auth == "key" else ""
-    if keyfile and not Path(keyfile).is_file():
-        raise ValueError("本机找不到该私钥文件")
-    same_host = old and (host, port) == (old["host"], old["port"])
-    reusable = same_host and (auth, user, keyfile) == (
-        old["auth"],
-        old["user"],
-        old["keyfile"],
-    )
-    secret = data.get("secret") or (
-        old["secret"] if reusable and not data.get("clearSecret") else ""
-    )
-    if auth == "password" and not secret:
-        raise ValueError("请输入 SSH 密码")
+    same_host = bool(old and (host, port) == (old["host"], old["port"]))
+    if auth == "password":
+        keyfile = ""
+        private_key = ""
+        key_name = ""
+        reusable = bool(same_host and (auth, user) == (old["auth"], old["user"]))
+        secret = data.get("secret") or (
+            old["secret"] if reusable and not data.get("clearSecret") else ""
+        )
+        if not secret:
+            raise ValueError("请输入 SSH 密码")
+    else:
+        raw_private = str(data.get("privateKey") or "").replace("\r\n", "\n").strip()
+        raw_keyfile = str(data.get("keyfile") or "").strip()
+        expanded_keyfile = str(Path(raw_keyfile).expanduser()) if raw_keyfile else ""
+        old_private = str((old or {}).get("privateKey") or "").strip()
+        if raw_private:
+            if len(raw_private.encode("utf-8")) > 32768:
+                raise ValueError("SSH 私钥体积不能超过 32 KB")
+            private_key = raw_private + "\n"
+            key_name = str(
+                data.get("keyName")
+                or (Path(expanded_keyfile).name if expanded_keyfile else "")
+                or "id_key"
+            )[:64]
+            keyfile = (
+                expanded_keyfile
+                if (expanded_keyfile and Path(expanded_keyfile).is_file())
+                else ""
+            )
+            key_changed = True
+        elif expanded_keyfile and (
+            not old
+            or expanded_keyfile != old.get("keyfile", "")
+            or not old_private
+        ):
+            if not Path(expanded_keyfile).is_file():
+                raise ValueError("本机找不到该私钥文件，可直接选择私钥文件导入")
+            raw_bytes = Path(expanded_keyfile).read_bytes()
+            if len(raw_bytes) > 32768:
+                raise ValueError("SSH 私钥体积不能超过 32 KB")
+            inline_text = ""
+            if raw_bytes:
+                try:
+                    inline_text = (
+                        raw_bytes.decode("utf-8").replace("\r\n", "\n").strip()
+                    )
+                except UnicodeDecodeError:
+                    raise ValueError(
+                        "SSH 私钥需为文本格式（OpenSSH 或 PEM），不支持二进制 .ppk"
+                    ) from None
+            private_key = (inline_text + "\n") if inline_text else ""
+            key_name = str(data.get("keyName") or Path(expanded_keyfile).name)[:64]
+            keyfile = expanded_keyfile
+            key_changed = bool(not old or expanded_keyfile != old.get("keyfile", ""))
+        elif (
+            same_host
+            and old
+            and old.get("auth") == "key"
+            and old.get("user") == user
+            and old_private
+        ):
+            private_key = old_private + "\n"
+            key_name = str(
+                data.get("keyName")
+                or old.get("keyName")
+                or (Path(old.get("keyfile", "")).name if old.get("keyfile") else "")
+                or "id_key"
+            )[:64]
+            keyfile = (
+                expanded_keyfile
+                if (expanded_keyfile and Path(expanded_keyfile).is_file())
+                else old.get("keyfile", "")
+            )
+            key_changed = False
+        else:
+            raise ValueError("请选择或粘贴 SSH 私钥文件（或填写有效的本机私钥路径）")
+        reusable = bool(
+            same_host
+            and old
+            and old.get("auth") == "key"
+            and old.get("user") == user
+            and not key_changed
+        )
+        secret = data.get("secret") or (
+            old.get("secret", "") if reusable and not data.get("clearSecret") else ""
+        )
     return {
         **(old or {}),
         "expires": str(data.get("expires", (old or {}).get("expires", "")) or "")[:10],
@@ -108,6 +188,8 @@ def record(data, old):
         "user": user,
         "auth": auth,
         "keyfile": keyfile,
+        "privateKey": private_key,
+        "keyName": key_name,
         "secret": secret,
         "pin": old["pin"] if same_host else "",
         "nodes": old["nodes"] if old else [],
@@ -154,6 +236,8 @@ class State:
             self.vault.save(ordered)
             return
         if action == "backup":
+            if hydrate_embedded_keys(records):
+                self.vault.save(records)
             return base64.b64encode(self.vault.path.read_bytes()).decode()
         if action == "bundle-export":
             return export_bundle(
@@ -173,6 +257,8 @@ class State:
                 collection(records, data["nodes"]), allow_unicode=True, sort_keys=False
             )
         if action == "list":
+            if hydrate_embedded_keys(records):
+                self.vault.save(records)
             return [view(m) for m in inventory(records)]
         if machine and machine.get("sshPending") and action in ("save", "delete", "trust", "machine-reset"):
             raise ValueError("请先核对上次 SSH 变更的结果")
@@ -509,8 +595,9 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError:
                         state.failed_logins += 1
                         raise
-                    if not state.started or state.failed_logins:
-                        records = copy.deepcopy(state.vault.data)
+                    records = copy.deepcopy(state.vault.data)
+                    hydrated = hydrate_embedded_keys(records)
+                    if not state.started or state.failed_logins or hydrated:
                         settings = workspace(records)
                         if not state.started:
                             event(settings, "hub-started", "本地管理台已解锁")

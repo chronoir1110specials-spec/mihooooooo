@@ -18,11 +18,31 @@ const operations = ['password', 'port', 'key-only'] as const
 const operation = ref<Operation>('port')
 const open = ref(false)
 const password = ref(''), confirmation = ref(''), keyfile = ref(''), passphrase = ref('')
+const privateKey = ref(''), keyName = ref('')
+const keyInput = ref<HTMLInputElement>()
 const port = ref<number>()
 const error = ref('')
 function clear() {
-  password.value = confirmation.value = keyfile.value = passphrase.value = error.value = ''
+  password.value = confirmation.value = keyfile.value = passphrase.value = privateKey.value = keyName.value = error.value = ''
   port.value = undefined
+}
+async function pickKey(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (file.size > 32 * 1024) {
+    error.value = 'SSH 私钥体积不能超过 32 KB'
+    return
+  }
+  const text = (await file.text()).replace(/\r\n/g, '\n').trim()
+  if (!text) {
+    error.value = '所选私钥文件内容为空'
+    return
+  }
+  error.value = ''
+  privateKey.value = text + '\n'
+  keyName.value = file.name
 }
 function edit(value: Operation) {
   clear()
@@ -45,10 +65,12 @@ async function submit() {
     }
     data.password = password.value
   } else if (op === 'key-only' && props.machine.auth !== 'key') {
-    if (!keyfile.value.trim()) {
-      error.value = '请输入本机私钥路径'
+    if (!privateKey.value.trim() && !keyfile.value.trim()) {
+      error.value = '请选择私钥文件或输入本机私钥路径'
       return
     }
+    data.privateKey = privateKey.value
+    data.keyName = keyName.value
     data.keyfile = keyfile.value.trim()
     data.passphrase = passphrase.value
   }
@@ -86,7 +108,14 @@ async function submit() {
       <template v-else>
         <p>{{ tr('整台 VPS 将只接受 SSH 公钥认证。面板会先测试已获授权的密钥，再应用并复测。') }}</p>
         <template v-if="machine.auth !== 'key'">
-          <el-form-item :label="tr('本机私钥路径')"><el-input v-model="keyfile" placeholder="~/.ssh/id_ed25519" /></el-form-item>
+          <el-form-item :label="tr('选择 SSH 私钥文件（加密存入资料库）')">
+            <input ref="keyInput" type="file" style="display: none" @change="pickKey" />
+            <div class="actions">
+              <el-button @click="keyInput?.click()">{{ tr('选择私钥文件') }}</el-button>
+              <el-tag v-if="privateKey" type="success">{{ tr('已载入新私钥') }}{{ keyName ? ` · ${keyName}` : '' }}</el-tag>
+            </div>
+          </el-form-item>
+          <el-form-item :label="tr('本机私钥路径（可选）')"><el-input v-model="keyfile" :placeholder="tr(privateKey ? '已选私钥文件，此处可留空' : '~/.ssh/id_ed25519')" /></el-form-item>
           <el-form-item :label="tr('私钥口令（可选）')"><el-input v-model="passphrase" type="password" show-password autocomplete="off" /></el-form-item>
         </template>
       </template>

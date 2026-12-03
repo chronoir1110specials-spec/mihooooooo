@@ -18,6 +18,7 @@ import urllib.request
 from pathlib import Path
 
 import paramiko
+from cryptography.hazmat.primitives import serialization
 
 VERSION = "1.14.6"
 HASHES = {
@@ -51,26 +52,91 @@ class PinnedKey(paramiko.MissingHostKeyPolicy):
             raise ValueError("SSH 主机指纹不匹配，请核对服务器身份")
 
 
+def load_private_key(raw_key, passphrase=""):
+    if not isinstance(raw_key, str) or not raw_key.strip():
+        raise ValueError("缺少可用的 SSH 私钥")
+    text = raw_key.replace("\r\n", "\n").strip() + "\n"
+    pw = passphrase or None
+    key_classes = tuple(
+        getattr(paramiko, name)
+        for name in ("Ed25519Key", "ECDSAKey", "RSAKey", "DSSKey")
+        if hasattr(paramiko, name)
+    )
+    for cls in key_classes:
+        try:
+            return cls.from_private_key(io.StringIO(text), password=pw)
+        except paramiko.PasswordRequiredException:
+            raise ValueError("该 SSH 私钥受口令保护，请填写正确的私钥口令") from None
+        except paramiko.SSHException:
+            continue
+    try:
+        priv = serialization.load_pem_private_key(
+            text.encode("utf-8"),
+            password=passphrase.encode("utf-8") if passphrase else None,
+        )
+        openssh_pem = priv.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.OpenSSH,
+            serialization.NoEncryption(),
+        ).decode("utf-8")
+    except TypeError:
+        raise ValueError("该 SSH 私钥受口令保护，请填写正确的私钥口令") from None
+    except ValueError as exc:
+        if passphrase:
+            raise ValueError("SSH 私钥口令错误或私钥格式无效") from None
+        raise ValueError("无法解析 SSH 私钥，请使用 OpenSSH 或 PEM 格式私钥") from exc
+    for cls in key_classes:
+        try:
+            return cls.from_private_key(io.StringIO(openssh_pem))
+        except paramiko.SSHException:
+            continue
+    raise ValueError("不支持的 SSH 私钥算法类型")
+
+
 @contextlib.contextmanager
 def connection(machine):
     with paramiko.SSHClient() as client:
         client.set_missing_host_key_policy(PinnedKey(machine["pin"]))
         kwargs = {"look_for_keys": False, "allow_agent": False}
         if machine["auth"] == "key":
-            kwargs.update(
-                key_filename=machine["keyfile"], passphrase=machine["secret"] or None
-            )
+            inline_key = machine.get("privateKey") or ""
+            if inline_key.strip():
+                kwargs["pkey"] = load_private_key(
+                    inline_key, machine.get("secret") or ""
+                )
+            else:
+                key_path = (
+                    Path(machine["keyfile"]).expanduser()
+                    if machine.get("keyfile")
+                    else None
+                )
+                if not key_path or not key_path.is_file():
+                    raise ValueError(
+                        "缺少已内嵌的 SSH 私钥且本机找不到原私钥路径，请编辑该机器重新导入私钥文件"
+                    )
+                raw_text = key_path.read_text(encoding="utf-8", errors="strict")
+                kwargs["pkey"] = load_private_key(
+                    raw_text, machine.get("secret") or ""
+                )
         else:
             kwargs["password"] = machine["secret"]
-        client.connect(
-            machine["host"],
-            port=machine["port"],
-            username=machine["user"],
-            timeout=12,
-            banner_timeout=12,
-            auth_timeout=12,
-            **kwargs,
-        )
+        try:
+            client.connect(
+                machine["host"],
+                port=machine["port"],
+                username=machine["user"],
+                timeout=12,
+                banner_timeout=12,
+                auth_timeout=12,
+                **kwargs,
+            )
+        except paramiko.AuthenticationException:
+            if machine["auth"] == "key" and "pkey" in kwargs:
+                fp = fingerprint(kwargs["pkey"])
+                raise ValueError(
+                    f"SSH 公钥认证被服务器拒绝（当前密钥指纹 {fp}），请确认源电脑私钥正确并用新版本重新导出迁移包"
+                ) from None
+            raise
         yield client
 
 

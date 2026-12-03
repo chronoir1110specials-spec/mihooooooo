@@ -37,10 +37,52 @@ def prepare(machine, data):
             updates["secret"] = password
     elif op == "key-only":
         if machine["auth"] != "key":
-            path = Path(data.get("keyfile") or "").expanduser()
-            if not path.is_file():
-                raise ValueError("本机找不到该私钥文件")
-            updates.update(auth="key", keyfile=str(path.resolve()), secret=data.get("passphrase", ""))
+            raw_private = str(data.get("privateKey") or "").replace("\r\n", "\n").strip()
+            raw_keyfile = str(data.get("keyfile") or "").strip()
+            if raw_private:
+                if len(raw_private.encode("utf-8")) > 32768:
+                    raise ValueError("SSH 私钥体积不能超过 32 KB")
+                key_name = str(
+                    data.get("keyName")
+                    or (Path(raw_keyfile).name if raw_keyfile else "")
+                    or "id_key"
+                )[:64]
+                resolved = (
+                    str(Path(raw_keyfile).expanduser().resolve())
+                    if (raw_keyfile and Path(raw_keyfile).expanduser().is_file())
+                    else ""
+                )
+                updates.update(
+                    auth="key",
+                    keyfile=resolved,
+                    privateKey=raw_private + "\n",
+                    keyName=key_name,
+                    secret=data.get("passphrase", ""),
+                )
+            else:
+                path = Path(raw_keyfile).expanduser()
+                if not raw_keyfile or not path.is_file():
+                    raise ValueError("本机找不到该私钥文件，可直接选择私钥文件导入")
+                raw_bytes = path.read_bytes()
+                if len(raw_bytes) > 32768:
+                    raise ValueError("SSH 私钥体积不能超过 32 KB")
+                inline_text = ""
+                if raw_bytes:
+                    try:
+                        inline_text = (
+                            raw_bytes.decode("utf-8").replace("\r\n", "\n").strip()
+                        )
+                    except UnicodeDecodeError:
+                        raise ValueError(
+                            "SSH 私钥需为文本格式（OpenSSH 或 PEM），不支持二进制 .ppk"
+                        ) from None
+                updates.update(
+                    auth="key",
+                    keyfile=str(path.resolve()),
+                    privateKey=(inline_text + "\n") if inline_text else "",
+                    keyName=path.name[:64],
+                    secret=data.get("passphrase", ""),
+                )
     else:
         raise ValueError("未知 SSH 设置")
     return request, updates
