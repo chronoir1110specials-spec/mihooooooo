@@ -17,7 +17,7 @@ class Vault:
         self.key = self.salt = self.data = None
 
     def unlock(self, password):
-        if not isinstance(password, str) or not 1 <= len(password) <= 1024:
+        if not isinstance(password, str) or not password:
             raise ValueError("请输入主密码")
         existing = self.path.exists()
         if existing:
@@ -26,8 +26,6 @@ class Vault:
                 raise ValueError("数据文件格式异常")
             salt = raw[4:20]
         else:
-            if len(password) < 12:
-                raise ValueError("首次创建时主密码至少 12 个字符")
             salt = secrets.token_bytes(16)
         key = Scrypt(salt=salt, length=32, n=2**17, r=8, p=1).derive(password.encode())
         try:
@@ -61,8 +59,8 @@ class Vault:
                 os.unlink(tmp)
 
     def rekey(self, current, password):
-        if not isinstance(password, str) or not 12 <= len(password) <= 1024:
-            raise ValueError("新主密码至少 12 个字符")
+        if not isinstance(password, str) or not password:
+            raise ValueError("请输入新主密码")
         original = (self.key, self.salt, self.data)
         self.unlock(current)
         self.salt = secrets.token_bytes(16)

@@ -35,17 +35,6 @@ async function refresh() {
   )
 }
 onMounted(() => run(refresh))
-function apply(theme: Record<string, string>) {
-  for (const [key, css] of Object.entries({
-    accent: '--el-color-primary',
-    rail: '--rail',
-    panel: '--panel',
-    background: '--page',
-  })) {
-    if (theme[key]) document.documentElement.style.setProperty(css, theme[key])
-  }
-  localStorage.setItem('vps-palette', JSON.stringify(theme))
-}
 async function cleanup() {
   try {
     await ElMessageBox.confirm(
@@ -63,7 +52,7 @@ async function cleanup() {
 </script>
 <template>
   <section class="panel settings">
-    <h2>{{ tr('主题配置') }}</h2>
+    <h2>{{ tr('订阅门户配色') }}</h2>
     <el-form label-position="top"
       ><el-form-item :label="tr('主题 JSON')"
         ><el-input
@@ -92,10 +81,9 @@ async function cleanup() {
         :disabled="loading"
         @click="
           run(async () => {
-            const t = await api<Record<string, string>>('theme-save', {
+            await api('theme-save', {
               theme: JSON.parse(themeText),
             })
-            apply(t)
           })
         "
         >{{ tr('应用主题') }}</el-button

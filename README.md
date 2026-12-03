@@ -10,7 +10,7 @@
 npm start
 ```
 
-打开[管理台](http://127.0.0.1:8765/)。首次使用时设置主密码（至少 12 个字符）；已有资料库沿用原主密码。管理端默认绑定本机 8765，独立订阅服务默认绑定本机 8766。可用 `npm start -- --port 8770 --share-port 8771` 修改端口。
+打开[管理台](http://127.0.0.1:8765/)。首次使用时设置非空主密码；已有资料库沿用原主密码。管理端默认绑定本机 8765，独立订阅服务默认绑定本机 8766。可用 `npm start -- --port 8770 --share-port 8771` 修改端口。
 
 ## 首次使用
 
@@ -51,11 +51,36 @@ npm start
 | 流量与通知 | 仪表盘、节点流量趋势、用户 × 节点用量、额度阈值、到期提醒、计划报告和通知投递记录。支持 Apprise 渠道，包括 Telegram、Discord、Bark、SMTP 和 Webhook。 |
 | 模板与规则 | 客户端和服务端 YAML 模板、GeoIP / GeoSite 标签、MMDB / ASN 更新、domain / ipcidr 规则编辑、MRS 编译和独立下载地址。客户端模板可用 `proxies: [$NODES]` 引用当前用户获准使用的节点。 |
 | 证书 | PEM 导入及私钥匹配校验，ACME HTTP-01 或 Cloudflare / 阿里云 DNS / DNSPod 验证，绑定实例、到期检查、续期后重新同步。HTTP-01 需要域名的验证请求能到达运行签发工具的机器。 |
-| 本地维护 | 加密备份、更换主密码、资料库整理、历史清理、REALITY 密钥生成、明暗主题、颜色配置与主题 JSON 导入、中英文界面。 |
+| 本地维护 | 加密备份、更换主密码、资料库整理、历史清理、REALITY 密钥生成、星糖电台界面、订阅门户配色 JSON 导入、中英文界面。 |
 
 新安装统一使用 **Mihomo**，旧记录继续兼容 **sing-box**。本机按需取得官方内核、规则编译工具与 lego，并校验发行包 SHA-256。本机 SSH 资料保存在 `~/.local/share/local-vps-panel/inventory.enc`。ACME 的账户、证书和私钥工作文件在同目录的 `acme/`，由文件系统权限保护。完整备份请同时保存资料目录、主密码和 SSH 私钥文件。
 
 每个新实例的流量采集进程通过私有 Unix socket 读取内核计数，未开放新的公网管理端口。用户级计量采用活动连接采样，极短连接可能未计入用户明细。跨机额度属于采样后执行的限制，可能有采集与同步延迟。迁移前的 sing-box 实例保留原服务，仅新式实例具备这套计量能力。
+
+## 星糖电台的角色引导图
+
+「星糖电台」的 15 个侧栏页面与解锁页各使用一张桃乐丝单人同人插画，固定配图，按需在本地加载。页眉可打开画师原帖。
+
+选图日期为 2026-12-03。在已核实 Pixiv 收藏数的 2,072 个公开原帖中优先挑选高收藏作品，并逐张检查面板实际展示的构图。采用桃乐丝单人同人图，服装以长裙、和服、日常装、角色装甲及自然的海边泳装为主。筛除官方宣传图、AI 标记作品、其他角色和角色玩偶，以及内衣感强、明显透视、走光或刻意强调胸臀的画面。多图帖记录整帖收藏数及采用的页码。下表按面板页面顺序排列。
+
+| 页面 | 作品与画师 | 筛选时收藏数 |
+| --- | --- | ---: |
+| 运行总览 | [无题 · 赤兔和风中](https://www.pixiv.net/artworks/135842873) | 17,488 |
+| 机器管理 | [ドロシー · くう](https://www.pixiv.net/artworks/108659676) | 2,648 |
+| 线路与落地 | [バレリーナ·ドロシー · YOYA](https://www.pixiv.net/artworks/107750524) | 14,824 |
+| 节点合集 | [New Year Dorothy · NariJade](https://www.pixiv.net/artworks/140233961) | 2,704 |
+| 生成二维码 | [NIKKE_Dorothy · IKA](https://www.pixiv.net/artworks/138462136) | 2,542 |
+| 订阅用户 | [ドロシー · Dongyu](https://www.pixiv.net/artworks/139891756) | 1,176 |
+| 配置模板 | [ドロシー · DL](https://www.pixiv.net/artworks/123029238) | 3,729 |
+| 证书中心 | [ドロシーちゃん · ルリ](https://www.pixiv.net/artworks/114021041) | 1,482 |
+| 通知渠道 | [Request_8 · RUHEE ルヒ](https://www.pixiv.net/artworks/125671331) | 4,473 |
+| 流量与事件 | [22日目 ドロシー · 咸鱼猫_Nyako](https://www.pixiv.net/artworks/116448817) | 1,368 |
+| 任务与订阅设置 | [doro · Red cucumber](https://www.pixiv.net/artworks/114734026) | 3,540 |
+| 规则与 GeoData | [Dorothy: Starry Sky · Ronal1710](https://www.pixiv.net/artworks/105888696)（第 1 张） | 1,147 |
+| 通知计划 | [10日目, ドロシー · silvertsuki](https://www.pixiv.net/artworks/120242634) | 2,496 |
+| 网络集成 | [ドロシー · nigi](https://www.pixiv.net/artworks/132789902) | 5,284 |
+| 设置 | [ドロシー(ニケ) · DisgustingTokki](https://www.pixiv.net/artworks/114751346) | 1,854 |
+| 解锁页 | [GODDESS · 御堂ペンギン@土曜ア-71ab](https://www.pixiv.net/artworks/108461258) | 1,798 |
 
 ## 开发与验证
 

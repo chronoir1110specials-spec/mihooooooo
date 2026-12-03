@@ -18,8 +18,7 @@ import {
   Grid,
   Connection,
   Lock,
-  Moon,
-  Sunny,
+  StarFilled,
   Download,
   SetUp,
   Plus,
@@ -150,58 +149,59 @@ const codeOpen = ref(false),
   codeImage = ref(''),
   codeText = ref(''),
   codeName = ref('')
-const palette = ref(localStorage.getItem('vps-accent') || '#316b61')
-watch(
-  palette,
-  (color) => {
-    if (/^#[0-9a-f]{6}$/i.test(color)) {
-      document.documentElement.style.setProperty('--el-color-primary', color)
-      localStorage.setItem('vps-accent', color)
-    }
-  },
-  { immediate: true },
-)
-try {
-  const t = JSON.parse(localStorage.getItem('vps-palette') || '{}')
-  for (const [k, css] of Object.entries({
-    accent: '--el-color-primary',
-    rail: '--rail',
-    panel: '--panel',
-    background: '--page',
-  })) {
-    if (/^#[a-f0-9]{6}$/i.test(t[k] || ''))
-      document.documentElement.style.setProperty(css, t[k])
-  }
-} catch {}
 const inspectNode = ref<NodeRecord>(),
   inspectOpen = ref(false)
 const section = ref('机器管理')
-const theme = ref(localStorage.getItem('vps-theme') || 'light')
-watch(
-  theme,
-  (t) => {
-    document.documentElement.classList.toggle('dark', t === 'dark')
-    localStorage.setItem('vps-theme', t)
-  },
-  { immediate: true },
-)
+const artworks = {
+  '135842873': { id: 'fan-135842873', title: "无题", credit: "赤兔和风中", source: 'https://www.pixiv.net/artworks/135842873', load: () => import('./dorothy/fan-135842873.webp?inline') },
+  '108659676': { id: 'fan-108659676', title: "ドロシー", credit: "くう", source: 'https://www.pixiv.net/artworks/108659676', load: () => import('./dorothy/fan-108659676.webp?inline') },
+  '107750524': { id: 'fan-107750524', title: "バレリーナ·ドロシー", credit: "YOYA", source: 'https://www.pixiv.net/artworks/107750524', load: () => import('./dorothy/fan-107750524.webp?inline') },
+  '140233961': { id: 'fan-140233961', title: "New Year Dorothy", credit: "NariJade", source: 'https://www.pixiv.net/artworks/140233961', load: () => import('./dorothy/fan-140233961.webp?inline') },
+  '138462136': { id: 'fan-138462136', title: "NIKKE_Dorothy", credit: "IKA", source: 'https://www.pixiv.net/artworks/138462136', load: () => import('./dorothy/fan-138462136.webp?inline') },
+  '139891756': { id: 'fan-139891756', title: "ドロシー", credit: "Dongyu", source: 'https://www.pixiv.net/artworks/139891756', load: () => import('./dorothy/fan-139891756.webp?inline') },
+  '123029238': { id: 'fan-123029238', title: "ドロシー", credit: "DL", source: 'https://www.pixiv.net/artworks/123029238', load: () => import('./dorothy/fan-123029238.webp?inline') },
+  '114021041': { id: 'fan-114021041', title: "ドロシーちゃん", credit: "ルリ", source: 'https://www.pixiv.net/artworks/114021041', load: () => import('./dorothy/fan-114021041.webp?inline') },
+  '125671331': { id: 'fan-125671331', title: "Request_8", credit: "RUHEE ルヒ", source: 'https://www.pixiv.net/artworks/125671331', load: () => import('./dorothy/fan-125671331.webp?inline') },
+  '116448817': { id: 'fan-116448817', title: "22日目 ドロシー", credit: "咸鱼猫_Nyako", source: 'https://www.pixiv.net/artworks/116448817', load: () => import('./dorothy/fan-116448817.webp?inline') },
+  '114734026': { id: 'fan-114734026', title: "doro", credit: "Red cucumber", source: 'https://www.pixiv.net/artworks/114734026', load: () => import('./dorothy/fan-114734026.webp?inline') },
+  '105888696': { id: 'fan-105888696', title: "Dorothy: Starry Sky", credit: "Ronal1710", source: 'https://www.pixiv.net/artworks/105888696', load: () => import('./dorothy/fan-105888696.webp?inline') },
+  '120242634': { id: 'fan-120242634', title: "10日目, ドロシー", credit: "silvertsuki", source: 'https://www.pixiv.net/artworks/120242634', load: () => import('./dorothy/fan-120242634.webp?inline') },
+  '132789902': { id: 'fan-132789902', title: "ドロシー", credit: "nigi", source: 'https://www.pixiv.net/artworks/132789902', load: () => import('./dorothy/fan-132789902.webp?inline') },
+  '114751346': { id: 'fan-114751346', title: "ドロシー(ニケ)", credit: "DisgustingTokki", source: 'https://www.pixiv.net/artworks/114751346', load: () => import('./dorothy/fan-114751346.webp?inline') },
+  '108461258': { id: 'fan-108461258', title: "GODDESS", credit: "御堂ペンギン@土曜ア-71ab", source: 'https://www.pixiv.net/artworks/108461258', load: () => import('./dorothy/fan-108461258.webp?inline') },
+}
 const nav = [
-  { title: '运行总览', icon: DataLine },
-  { title: '机器管理', icon: Monitor },
-  { title: '线路与落地', icon: Connection },
-  { title: '节点合集', icon: Collection },
-  { title: '生成二维码', icon: Grid },
-  { title: '订阅用户', icon: User },
-  { title: '配置模板', icon: Document },
-  { title: '证书中心', icon: Tickets },
-  { title: '通知渠道', icon: Message },
-  { title: '流量与事件', icon: DataLine },
-  { title: '任务与订阅设置', icon: Timer },
-  { title: '规则与 GeoData', icon: Document },
-  { title: '通知计划', icon: Timer },
-  { title: '网络集成', icon: Connection },
-  { title: '设置', icon: SetUp },
+  { title: '运行总览', icon: DataLine, art: artworks['135842873'] },
+  { title: '机器管理', icon: Monitor, art: artworks['108659676'] },
+  { title: '线路与落地', icon: Connection, art: artworks['107750524'] },
+  { title: '节点合集', icon: Collection, art: artworks['140233961'] },
+  { title: '生成二维码', icon: Grid, art: artworks['138462136'] },
+  { title: '订阅用户', icon: User, art: artworks['139891756'] },
+  { title: '配置模板', icon: Document, art: artworks['123029238'] },
+  { title: '证书中心', icon: Tickets, art: artworks['114021041'] },
+  { title: '通知渠道', icon: Message, art: artworks['125671331'] },
+  { title: '流量与事件', icon: DataLine, art: artworks['116448817'] },
+  { title: '任务与订阅设置', icon: Timer, art: artworks['114734026'] },
+  { title: '规则与 GeoData', icon: Document, art: artworks['105888696'] },
+  { title: '通知计划', icon: Timer, art: artworks['120242634'] },
+  { title: '网络集成', icon: Connection, art: artworks['132789902'] },
+  { title: '设置', icon: SetUp, art: artworks['114751346'] },
 ]
+const lockArtwork = artworks['108461258']
+const artwork = computed(() => unlocked.value
+  ? nav.find(item => item.title === section.value)?.art ?? lockArtwork
+  : lockArtwork)
+const displayedArt = ref<{ src: string, info: (typeof artworks)[keyof typeof artworks] }>()
+watch(artwork, async (info, _, onCleanup) => {
+  let current = true
+  onCleanup(() => { current = false })
+  try {
+    const { default: src } = await info.load()
+    if (current) displayedArt.value = { src, info }
+  } catch {
+    if (current) displayedArt.value = undefined
+  }
+}, { immediate: true })
 const rows = computed(() =>
   machines.value.flatMap((m) =>
     m.nodes.filter((n) => !n.internalExit).map((n) => ({ ...n, machine: m.name })),
@@ -544,10 +544,10 @@ function clearCode() {
 
 <template>
   <el-config-provider :locale="language === 'en' ? en : zh"
-    ><div class="shell">
+    ><div class="shell" :data-guide="displayedArt?.info.id" :style="{ '--guide-image': displayedArt ? `url(${displayedArt.src})` : 'none' }">
       <aside class="rail">
         <div class="brand">
-          <el-icon class="brand-mark"><Connection /></el-icon
+          <el-icon class="brand-mark"><StarFilled /></el-icon
           >{{ tr('VPS 管理台') }}
         </div>
         <el-menu
@@ -570,15 +570,15 @@ function clearCode() {
       <div class="workspace">
         <header>
           <span>{{ tr(unlocked ? section : '本地资料库') }}</span>
+          <a v-if="displayedArt" class="art-credit" :href="displayedArt.info.source"
+            target="_blank" rel="noopener noreferrer" :title="displayedArt.info.title">
+            {{ displayedArt.info.title }} · {{ displayedArt.info.credit }} ↗
+          </a>
           <div class="actions">
             <el-button @click="language = language === 'en' ? 'zh' : 'en'">{{
               language === 'en' ? '中文' : 'English'
-            }}</el-button><el-button
-              circle
-              :icon="theme === 'light' ? Moon : Sunny"
-              :aria-label="tr('切换主题')"
-              @click="theme = theme === 'light' ? 'dark' : 'light'"
-            /><el-button
+            }}</el-button>
+            <el-button
               v-if="unlocked"
               :icon="Lock"
               :disabled="busy"
@@ -604,7 +604,7 @@ function clearCode() {
                 tr(
                   exists
                     ? '输入主密码，访问本机保存的 SSH 连接和节点。'
-                    : '设置至少 12 个字符的主密码，用于加密 SSH 凭据和节点资料。',
+                    : '设置主密码，用于加密 SSH 凭据和节点资料。',
                 )
               }}
             </p>
@@ -952,11 +952,6 @@ function clearCode() {
               </div>
               <section class="panel settings">
                 <h2>{{ tr('本地资料库') }}</h2>
-                <el-color-picker
-                  v-model="palette"
-                  :predefine="['#316b61', '#516db2', '#784db9']"
-                  aria-label="Accent color"
-                />
                 <p>
                   {{ tr('备份含 SSH 连接和节点密钥，使用当前主密码加密。') }}
                 </p>
@@ -976,7 +971,6 @@ function clearCode() {
                     ><el-input
                       type="password"
                       v-model="credentials.password"
-                      minlength="12"
                       required /></el-form-item
                   ><el-button native-type="submit" :disabled="busy">{{
                     tr('更换主密码')

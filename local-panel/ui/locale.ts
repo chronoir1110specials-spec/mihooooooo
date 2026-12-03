@@ -69,7 +69,6 @@ const translations: Record<string, string> = {
   线路与落地: 'Entry and exit routes',
   'VPS 管理台': 'VPS Console',
   本地工作区: 'Local workspace',
-  切换主题: 'Switch theme',
   锁定: 'Lock',
   主密码: 'Master password',
   机器管理: 'Machines',
@@ -260,8 +259,8 @@ const translations: Record<string, string> = {
   创建资料库: 'Create vault',
   '输入主密码，访问本机保存的 SSH 连接和节点。':
     'Enter your master password to access saved SSH connections and nodes.',
-  '设置至少 12 个字符的主密码，用于加密 SSH 凭据和节点资料。':
-    'Choose at least 12 characters to encrypt your SSH credentials and node data.',
+  '设置主密码，用于加密 SSH 凭据和节点资料。':
+    'Set a master password to encrypt your SSH credentials and node data.',
   新增: 'Add',
   '编辑 SSH 连接': 'Edit SSH connection',
   启用: 'Enabled',
@@ -314,7 +313,7 @@ Object.assign(translations, {
   管理员自用: 'Administrator only',
   '单密钥协议按实例分配给一位用户。同步后更换该实例的凭据。':
     'A single-key protocol supports one subscriber per instance. Applying access rotates its credential.',
-  主题配置: 'Theme settings',
+  订阅门户配色: 'Subscription portal colors',
   '主题 JSON': 'Theme JSON',
   导入远程主题: 'Import remote theme',
   读取: 'Fetch',

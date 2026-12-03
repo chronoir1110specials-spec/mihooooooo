@@ -17,6 +17,28 @@ from vault import Vault
 
 
 class InventoryTest(unittest.TestCase):
+    def test_master_password_lengths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "inventory.enc"
+            vault = Vault(path)
+            with self.assertRaises(ValueError):
+                vault.unlock("")
+            self.assertFalse(path.exists())
+            vault.unlock("字")
+            vault.save({"sample": "preserved"})
+            long_password = "a" * 1025
+            for current, new in (("字", long_password), (long_password, "x")):
+                vault.rekey(current, new)
+                vault.lock()
+                with self.assertRaises(ValueError):
+                    vault.unlock(current)
+                vault.unlock(new)
+                self.assertEqual(vault.data, {"sample": "preserved"})
+            with self.assertRaises(ValueError):
+                vault.rekey("x", "")
+            vault.lock()
+            vault.unlock("x")
+
     def test_encrypted_crud(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "inventory.enc"

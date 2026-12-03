@@ -12,15 +12,6 @@
   color: var(--ink);
   background: var(--page);
 }
-html.dark {
-  --page: #111a16;
-  --panel: #19251f;
-  --ink: #e4eee8;
-  --muted: #a4b5ab;
-  --border: #35443b;
-  --el-color-primary: #7bbfa7;
-  --el-color-primary-light-9: #223b31;
-}
 .shell {
   display: grid;
   grid-template-columns: 205px minmax(0, 1fr);
