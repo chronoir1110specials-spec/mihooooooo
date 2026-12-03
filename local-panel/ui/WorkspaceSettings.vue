@@ -29,7 +29,7 @@ async function refresh() {
   themeText.value = JSON.stringify(
     d.theme && Object.keys(d.theme).length
       ? d.theme
-      : { accent: '#316b61', rail: '#162c26' },
+      : { accent: '#d9538a', rail: '#2f213d' },
     null,
     2,
   )

@@ -2,7 +2,11 @@ import base64
 from datetime import datetime, timezone
 import argparse
 import copy
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+    import msvcrt
 import hmac
 import json
 import mimetypes
@@ -523,8 +527,15 @@ def main():
     if not (DIST / "index.html").is_file():
         parser.error("请先运行 npm run local:build")
     args.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with (args.data_dir / ".lock").open("a") as guard:
-        fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with (args.data_dir / ".lock").open("a+") as guard:
+        if fcntl is not None:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        else:
+            guard.seek(0)
+            guard.write("0")
+            guard.flush()
+            guard.seek(0)
+            msvcrt.locking(guard.fileno(), msvcrt.LK_NBLCK, 1)
         with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
             server.state = State(Vault(args.data_dir / "inventory.enc"))
             share = ThreadingHTTPServer(

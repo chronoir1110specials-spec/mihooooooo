@@ -49,44 +49,64 @@ async function draw() {
   chart.setOption(
     {
       grid: { left: 64, right: 22, top: 42, bottom: 43 },
-      legend: {},
-      tooltip: { trigger: 'axis' },
+      legend: { textStyle: { color: '#5c4570' } },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: 'rgba(255, 248, 252, 0.96)',
+        borderColor: '#e8cbe0',
+        textStyle: { color: '#2f213d' },
+      },
       xAxis: {
         type: 'category',
+        axisLine: { lineStyle: { color: '#e5cde0' } },
+        axisLabel: { color: '#756188' },
         data: points.value.map((s: Data) =>
           new Date(s.at * 1000).toLocaleTimeString(),
         ),
       },
-      yAxis: { type: 'value' },
+      yAxis: {
+        type: 'value',
+        axisLabel: { color: '#756188' },
+        splitLine: { lineStyle: { color: '#f3e5ef', type: 'dashed' } },
+      },
       series: subscriber.value
         ? [
             {
               name: tr('已计量') + ' MB',
               type: 'line',
+              smooth: true,
+              symbolSize: 7,
+              areaStyle: { color: 'rgba(217, 83, 138, 0.14)' },
               data: points.value.map(
                 (s: Data) =>
                   s.users[subscriber.value][selected.value ? 'node' : 'total'] /
                   1e6,
               ),
-              color: '#348374',
+              color: '#d9538a',
             },
           ]
         : [
             {
               name: tr('上传 MB'),
               type: 'line',
+              smooth: true,
+              symbolSize: 7,
+              areaStyle: { color: 'rgba(217, 83, 138, 0.13)' },
               data: points.value.map((s: Data) =>
                 Number((s.up / 1e6).toFixed(3)),
               ),
-              color: '#348374',
+              color: '#d9538a',
             },
             {
               name: tr('下载 MB'),
               type: 'line',
+              smooth: true,
+              symbolSize: 7,
+              areaStyle: { color: 'rgba(139, 92, 246, 0.13)' },
               data: points.value.map((s: Data) =>
                 Number((s.down / 1e6).toFixed(3)),
               ),
-              color: '#7284c4',
+              color: '#8b5cf6',
             },
           ],
     },

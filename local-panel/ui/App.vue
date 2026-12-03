@@ -12,13 +12,14 @@ import Chains from './Chains.vue'
 import QrGenerator from './QrGenerator.vue'
 import InstanceDialog from './InstanceDialog.vue'
 import ControlCenter from './ControlCenter.vue'
+import companionCutout from './dorothy/original.webp?inline'
+import welcomeCutout from './guide/welcome.webp?inline'
 import { ElMessageBox } from 'element-plus'
 import {
   Monitor,
   Grid,
   Connection,
   Lock,
-  StarFilled,
   Download,
   SetUp,
   Plus,
@@ -544,11 +545,31 @@ function clearCode() {
 
 <template>
   <el-config-provider :locale="language === 'en' ? en : zh"
-    ><div class="shell" :data-guide="displayedArt?.info.id" :style="{ '--guide-image': displayedArt ? `url(${displayedArt.src})` : 'none' }">
+    ><div class="shell" :data-guide="displayedArt?.info.id" :style="{ '--guide-image': displayedArt ? `url(${displayedArt.src})` : 'none', '--welcome-image': `url(${welcomeCutout})` }">
       <aside class="rail">
         <div class="brand">
-          <el-icon class="brand-mark"><StarFilled /></el-icon
-          >{{ tr('VPS 管理台') }}
+          <span class="brand-emblem" aria-hidden="true">
+            <svg viewBox="0 0 36 36" fill="none">
+              <path d="M18 3L22.2 12.2L32 14.5L24.2 21L26.4 31L18 25.8L9.6 31L11.8 21L4 14.5L13.8 12.2L18 3Z" fill="url(#doro-wing)" opacity="0.24"/>
+              <path d="M6 17C10.5 11.5 14.2 10.5 18 14C21.8 10.5 25.5 11.5 30 17C25.8 17.6 22.6 19.6 18 24.5C13.4 19.6 10.2 17.6 6 17Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M18 7.5L22.6 18L18 28.5L13.4 18L18 7.5Z" fill="url(#doro-gem)" stroke="#fff" stroke-width="1.2"/>
+              <defs>
+                <linearGradient id="doro-gem" x1="13" y1="8" x2="23" y2="28" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#ff9ec7"/>
+                  <stop offset="0.52" stop-color="#d94f8c"/>
+                  <stop offset="1" stop-color="#8b5cf6"/>
+                </linearGradient>
+                <linearGradient id="doro-wing" x1="4" y1="3" x2="32" y2="31" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#f5c97b"/>
+                  <stop offset="1" stop-color="#c084fc"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </span>
+          <div class="brand-copy">
+            <span>{{ tr('VPS 管理台') }}</span>
+            <small class="brand-sub">EDEN · DOROTHY</small>
+          </div>
         </div>
         <el-menu
           v-if="unlocked"
@@ -563,6 +584,10 @@ function clearCode() {
             >{{ tr(item.title) }}</el-menu-item
           ></el-menu
         >
+        <div class="rail-companion" aria-hidden="true">
+          <img :src="companionCutout" alt="" />
+          <span>✦ PARADISE ARCHIVE ✦</span>
+        </div>
         <div class="rail-bottom">
           <span class="dot"></span>{{ tr('本地工作区') }}
         </div>
@@ -597,29 +622,36 @@ function clearCode() {
             role="status"
           />
           <section v-if="ready && !unlocked" class="unlock panel">
-            <el-icon class="lock-symbol"><Key /></el-icon>
-            <h1>{{ tr(exists ? '解锁管理台' : '创建本地资料库') }}</h1>
-            <p>
-              {{
-                tr(
-                  exists
-                    ? '输入主密码，访问本机保存的 SSH 连接和节点。'
-                    : '设置主密码，用于加密 SSH 凭据和节点资料。',
-                )
-              }}
-            </p>
-            <el-form label-position="top" @submit.prevent="unlock"
-              ><el-form-item :label="tr('主密码')"
-                ><el-input
-                  v-model="master"
-                  type="password"
-                  show-password
-                  :autocomplete="exists ? 'current-password' : 'new-password'"
-                  required /></el-form-item
-              ><el-button type="primary" native-type="submit" :loading="busy">{{
-                tr(exists ? '解锁' : '创建资料库')
-              }}</el-button></el-form
-            >
+            <div class="unlock-stage" aria-hidden="true">
+              <div class="unlock-portrait"></div>
+              <div class="unlock-badge">✦ OVER ZONE // EDEN ARCHIVE ✦</div>
+            </div>
+            <div class="unlock-body">
+              <span class="unlock-eyebrow">INHERIT SQUAD · ENCRYPTED VAULT</span>
+              <el-icon class="lock-symbol"><Key /></el-icon>
+              <h1>{{ tr(exists ? '解锁管理台' : '创建本地资料库') }}</h1>
+              <p>
+                {{
+                  tr(
+                    exists
+                      ? '输入主密码，访问本机保存的 SSH 连接和节点。'
+                      : '设置主密码，用于加密 SSH 凭据和节点资料。',
+                  )
+                }}
+              </p>
+              <el-form label-position="top" @submit.prevent="unlock"
+                ><el-form-item :label="tr('主密码')"
+                  ><el-input
+                    v-model="master"
+                    type="password"
+                    show-password
+                    :autocomplete="exists ? 'current-password' : 'new-password'"
+                    required /></el-form-item
+                ><el-button class="unlock-submit" type="primary" native-type="submit" :loading="busy">{{
+                  tr(exists ? '解锁' : '创建资料库')
+                }}</el-button></el-form
+              >
+            </div>
           </section>
           <template v-if="unlocked">
             <template v-if="section === '机器管理'">
