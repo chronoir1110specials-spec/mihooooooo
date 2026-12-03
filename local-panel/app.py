@@ -33,6 +33,7 @@ from subscription import Subscription
 from schedule import monitor, deliver_notifications
 from vault import Vault
 from operations import service, collection
+from migration import apply_import, export_bundle
 
 DIST = Path(__file__).parent / "dist"
 
@@ -154,6 +155,19 @@ class State:
             return
         if action == "backup":
             return base64.b64encode(self.vault.path.read_bytes()).decode()
+        if action == "bundle-export":
+            return export_bundle(
+                self.vault,
+                data.get("password", ""),
+                bool(data.get("includeKeys", True)),
+            )
+        if action == "bundle-import":
+            return apply_import(
+                self.vault,
+                data.get("bundle", ""),
+                data.get("password", ""),
+                data.get("mode", "merge"),
+            )
         if action == "collection":
             return yaml.safe_dump(
                 collection(records, data["nodes"]), allow_unicode=True, sort_keys=False
@@ -460,13 +474,35 @@ class Handler(BaseHTTPRequestHandler):
         state = self.server.state
         try:
             size = int(self.headers.get("Content-Length", 0))
-            if not 0 < size <= 262144 or not self.path.startswith("/api/"):
+            limit = (
+                4 * 1024 * 1024
+                if self.path in ("/api/bundle-import", "/api/restore-new")
+                else 262144
+            )
+            if not 0 < size <= limit or not self.path.startswith("/api/"):
                 raise ValueError("请求无效")
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
                 raise ValueError("请求格式无效")
             action = self.path[5:]
             with state.mutex:
+                if action == "restore-new":
+                    if state.vault.path.exists():
+                        raise ValueError("本机已有资料库，请先解锁后在「设置」中导入")
+                    summary = apply_import(
+                        state.vault,
+                        data.get("bundle", ""),
+                        data.get("password", ""),
+                        mode="replace",
+                        new_master=data.get("newMaster", ""),
+                    )
+                    records = copy.deepcopy(state.vault.data)
+                    event(workspace(records), "hub-started", "已从迁移包初始化管理台")
+                    state.vault.save(records)
+                    state.started = True
+                    state.failed_logins = 0
+                    state.session = secrets.token_hex(32)
+                    return self.reply(200, {"result": summary}, cookie=state.session)
                 if action == "unlock":
                     try:
                         state.vault.unlock(data["password"])

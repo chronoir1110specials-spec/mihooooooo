@@ -16,6 +16,7 @@ __pycache__/
 .dev.vars
 .dev.vars.*
 *.enc
+*.vpspack
 .ssh/
 id_rsa
 id_ed25519

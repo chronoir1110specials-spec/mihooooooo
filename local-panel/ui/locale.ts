@@ -326,6 +326,36 @@ Object.assign(translations, {
   操作详情: 'Operation details',
   分享二维码: 'Share QR code',
   '下载 Mihomo YAML': 'Download Mihomo YAML',
+  跨机迁移与加密备份: 'Cross-device migration & backup',
+  '导出加密迁移包（.vpspack），包含 VPS 清单、节点配置、证书及可选的 SSH 私钥文件，可在另一台电脑直接导入恢复。':
+    'Export an encrypted migration bundle (.vpspack) with VPS records, node secrets, certificates, and optional SSH private keys to restore on another computer.',
+  '一并打包本机引用的 SSH 私钥文件（跨电脑自动恢复路径与权限）':
+    'Bundle referenced local SSH private keys (auto-restores path & permissions)',
+  '独立迁移密码（可选，留空则使用当前主密码加密）':
+    'Dedicated export password (optional; defaults to current master password)',
+  留空使用当前主密码: 'Leave empty to use current master password',
+  '导出跨机迁移包 (.vpspack)': 'Export migration bundle (.vpspack)',
+  '导入迁移包 / 备份': 'Import bundle / backup',
+  '从迁移包直接恢复 (.vpspack / .enc)': 'Restore from migration bundle (.vpspack / .enc)',
+  导入跨机迁移包: 'Import migration bundle',
+  '选择文件（支持 .vpspack 与 inventory.enc）': 'Select file (.vpspack or inventory.enc)',
+  选择迁移包文件: 'Choose bundle file',
+  迁移包解密密码: 'Bundle decryption password',
+  输入导出该文件时使用的密码: 'Enter the password used when exporting',
+  导入方式: 'Import mode',
+  '合并导入（保留本机记录）': 'Merge (keep existing records)',
+  完整覆盖: 'Replace all',
+  '设置本机主密码（可选，留空则沿用迁移包密码）':
+    'New local master password (optional; defaults to bundle password)',
+  留空则直接作为本机主密码: 'Leave empty to reuse bundle password',
+  解密并导入: 'Decrypt and import',
+  跨机迁移包已加密导出: 'Encrypted migration bundle exported',
+  已导入: 'Imported',
+  '份 SSH 私钥已自动配置': 'SSH private keys restored',
+  台机器需手动指定本机私钥路径: 'machines need local SSH key paths checked',
+  '迁移包文件不能超过 3 MB': 'Bundle file cannot exceed 3 MB',
+  '完整覆盖将替换当前资料库中的全部记录，是否继续？':
+    'Replace all existing records in this local vault?',
 })
 
 export function tr(value: string) {

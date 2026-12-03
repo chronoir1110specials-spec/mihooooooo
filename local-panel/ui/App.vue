@@ -21,6 +21,7 @@ import {
   Connection,
   Lock,
   Download,
+  Upload,
   SetUp,
   Plus,
   Key,
@@ -247,6 +248,98 @@ function backup() {
     )
   })
 }
+type ImportSummary = {
+  machines: number
+  nodes: number
+  sshKeys: number
+  missingKeys: number
+}
+const exportForm = reactive({ includeKeys: true, password: '' })
+const importOpen = ref(false)
+const importInput = ref<HTMLInputElement>()
+const importForm = reactive({
+  fileName: '',
+  bundle: '',
+  password: '',
+  newMaster: '',
+  mode: 'merge' as 'merge' | 'replace',
+})
+function clearImport() {
+  importForm.fileName = ''
+  importForm.bundle = ''
+  importForm.password = ''
+  importForm.newMaster = ''
+  importForm.mode = 'merge'
+  if (importInput.value) importInput.value.value = ''
+}
+function openImport() {
+  clearImport()
+  if (!unlocked.value) importForm.mode = 'replace'
+  importOpen.value = true
+}
+async function pickImportFile(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  if (file.size > 3 * 1024 * 1024) {
+    failed.value = true
+    message.value = tr('迁移包文件不能超过 3 MB')
+    return
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  }
+  importForm.fileName = file.name
+  importForm.bundle = btoa(binary)
+}
+function exportBundle() {
+  return task(async () => {
+    const b64 = await api<string>('bundle-export', {
+      includeKeys: exportForm.includeKeys,
+      password: exportForm.password,
+    })
+    exportForm.password = ''
+    const raw = atob(b64)
+    const stamp = new Date().toISOString().slice(0, 10)
+    fileDownload(
+      Uint8Array.from(raw, (c) => c.charCodeAt(0)),
+      `vps-migration-${stamp}.vpspack`,
+    )
+    message.value = tr('跨机迁移包已加密导出')
+  })
+}
+async function submitImport() {
+  if (!importForm.bundle || !importForm.password) return
+  if (
+    unlocked.value &&
+    importForm.mode === 'replace' &&
+    !(await confirmed(tr('完整覆盖将替换当前资料库中的全部记录，是否继续？')))
+  )
+    return
+  return task(async () => {
+    const res = unlocked.value
+      ? await api<ImportSummary>('bundle-import', {
+          bundle: importForm.bundle,
+          password: importForm.password,
+          mode: importForm.mode,
+        })
+      : await api<ImportSummary>('restore-new', {
+          bundle: importForm.bundle,
+          password: importForm.password,
+          newMaster: importForm.newMaster,
+        })
+    importOpen.value = false
+    clearImport()
+    exists.value = true
+    unlocked.value = true
+    await refresh()
+    let summary = `${tr('已导入')} ${res.machines} ${tr('台 VPS ·')} ${res.nodes} ${tr('个节点')}`
+    if (res.sshKeys) summary += ` · ${res.sshKeys} ${tr('份 SSH 私钥已自动配置')}`
+    if (res.missingKeys) summary += `（${res.missingKeys} ${tr('台机器需手动指定本机私钥路径')}）`
+    message.value = summary
+  })
+}
 async function manage(n: NodeRecord, operation: string) {
   if (operation === 'up') {
     const m = machine.value
@@ -381,6 +474,9 @@ function lock() {
     unlocked.value = false
     machines.value = []
     editing.value = false
+    importOpen.value = false
+    exportForm.password = ''
+    clearImport()
     candidate.value = ''
     Object.assign(form, initial())
   })
@@ -649,7 +745,15 @@ function clearCode() {
                     required /></el-form-item
                 ><el-button class="unlock-submit" type="primary" native-type="submit" :loading="busy">{{
                   tr(exists ? '解锁' : '创建资料库')
-                }}</el-button></el-form
+                }}</el-button
+                ><el-button
+                  v-if="!exists"
+                  class="unlock-restore"
+                  :icon="Upload"
+                  :disabled="busy"
+                  @click="openImport"
+                  >{{ tr('从迁移包直接恢复 (.vpspack / .enc)') }}</el-button
+                ></el-form
               >
             </div>
           </section>
@@ -983,13 +1087,49 @@ function clearCode() {
                 <h1>{{ tr('工作区设置') }}</h1>
               </div>
               <section class="panel settings">
-                <h2>{{ tr('本地资料库') }}</h2>
+                <h2>{{ tr('跨机迁移与加密备份') }}</h2>
                 <p>
-                  {{ tr('备份含 SSH 连接和节点密钥，使用当前主密码加密。') }}
+                  {{
+                    tr(
+                      '导出加密迁移包（.vpspack），包含 VPS 清单、节点配置、证书及可选的 SSH 私钥文件，可在另一台电脑直接导入恢复。',
+                    )
+                  }}
                 </p>
-                <el-button :icon="Download" :disabled="busy" @click="backup">{{
-                  tr('下载加密备份')
-                }}</el-button>
+                <el-form label-position="top" @submit.prevent="exportBundle">
+                  <el-checkbox v-model="exportForm.includeKeys">{{
+                    tr('一并打包本机引用的 SSH 私钥文件（跨电脑自动恢复路径与权限）')
+                  }}</el-checkbox>
+                  <el-form-item
+                    class="spaced"
+                    :label="tr('独立迁移密码（可选，留空则使用当前主密码加密）')"
+                  >
+                    <el-input
+                      v-model="exportForm.password"
+                      type="password"
+                      show-password
+                      autocomplete="new-password"
+                      :placeholder="tr('留空使用当前主密码')"
+                    />
+                  </el-form-item>
+                  <div class="actions">
+                    <el-button
+                      type="primary"
+                      native-type="submit"
+                      :icon="Download"
+                      :disabled="busy"
+                      >{{ tr('导出跨机迁移包 (.vpspack)') }}</el-button
+                    >
+                    <el-button
+                      :icon="Upload"
+                      :disabled="busy"
+                      @click="openImport"
+                      >{{ tr('导入迁移包 / 备份') }}</el-button
+                    >
+                    <el-button :disabled="busy" @click="backup">{{
+                      tr('下载加密备份')
+                    }}</el-button>
+                  </div>
+                </el-form>
               </section>
               <section class="panel settings">
                 <h2>{{ tr('更换主密码') }}</h2>
@@ -1121,6 +1261,75 @@ function clearCode() {
         <template #footer>
           <el-button type="primary" :disabled="!codeImage" @click="downloadQr">{{ tr('下载二维码 PNG') }}</el-button>
         </template>
+      </el-dialog>
+      <el-dialog
+        v-model="importOpen"
+        :title="tr('导入跨机迁移包')"
+        width="min(500px,94vw)"
+        destroy-on-close
+        @closed="clearImport"
+      >
+        <el-form label-position="top" :disabled="busy" @submit.prevent="submitImport">
+          <el-form-item :label="tr('选择文件（支持 .vpspack 与 inventory.enc）')">
+            <input
+              ref="importInput"
+              type="file"
+              accept=".vpspack,.enc"
+              style="display: none"
+              @change="pickImportFile"
+            />
+            <div class="actions">
+              <el-button :icon="Upload" @click="importInput?.click()">{{
+                tr('选择迁移包文件')
+              }}</el-button>
+              <span v-if="importForm.fileName" class="mono">{{
+                importForm.fileName
+              }}</span>
+            </div>
+          </el-form-item>
+          <el-form-item :label="tr('迁移包解密密码')">
+            <el-input
+              v-model="importForm.password"
+              type="password"
+              show-password
+              autocomplete="off"
+              :placeholder="tr('输入导出该文件时使用的密码')"
+              required
+            />
+          </el-form-item>
+          <el-form-item v-if="unlocked" :label="tr('导入方式')">
+            <el-radio-group v-model="importForm.mode">
+              <el-radio-button value="merge">{{
+                tr('合并导入（保留本机记录）')
+              }}</el-radio-button>
+              <el-radio-button value="replace">{{
+                tr('完整覆盖')
+              }}</el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item
+            v-else
+            :label="tr('设置本机主密码（可选，留空则沿用迁移包密码）')"
+          >
+            <el-input
+              v-model="importForm.newMaster"
+              type="password"
+              show-password
+              autocomplete="new-password"
+              :placeholder="tr('留空则直接作为本机主密码')"
+            />
+          </el-form-item>
+          <div class="actions">
+            <el-button @click="importOpen = false">{{ tr('取消') }}</el-button>
+            <el-button
+              type="primary"
+              native-type="submit"
+              :loading="busy"
+              :disabled="!importForm.bundle || !importForm.password"
+              >{{ tr('解密并导入') }}</el-button
+            >
+          </div>
+        </el-form>
       </el-dialog>
       <el-dialog
         v-model="logOpen"
