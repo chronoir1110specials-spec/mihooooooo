@@ -363,8 +363,8 @@ html[data-appearance='star'] {
     grid-template-columns: minmax(210px, 1.1fr) minmax(160px, 260px) minmax(140px, 0.9fr);
     align-items: center;
     gap: 16px;
-    padding: 24px 30px;
-    min-height: 196px;
+    padding: 22px 30px;
+    min-height: 224px;
     overflow: hidden;
     border-radius: 22px;
     border: 1px solid #e9cde1;
@@ -392,26 +392,28 @@ html[data-appearance='star'] {
     letter-spacing: 0.2em;
     pointer-events: none;
   }
-  /* Dorothy Artwork Stage — Soft Feathered Cameo Vignette */
+  /* Dorothy Artwork Stage — Soft Feathered Cameo Vignette (Width-Capped by Aspect Ratio) */
   .workspace main > .heading::before {
     content: '';
     position: absolute;
     z-index: -1;
     top: 0;
     bottom: 0;
-    left: 31%;
-    right: 19%;
+    left: 52%;
+    width: min(var(--art-w, 270px), 45%);
+    transform: translateX(-50%);
     pointer-events: none;
-    background: var(--guide-image) center 16% / cover no-repeat;
-    -webkit-mask-image: radial-gradient(ellipse 56% 96% at 50% 50%, #000 54%, rgba(0, 0, 0, 0.55) 74%, transparent 98%);
-    mask-image: radial-gradient(ellipse 56% 96% at 50% 50%, #000 54%, rgba(0, 0, 0, 0.55) 74%, transparent 98%);
+    background: var(--guide-image) var(--art-pos, 50% 15%) / cover no-repeat;
+    -webkit-mask-image: radial-gradient(ellipse 50% 98% at 50% 50%, #000 66%, rgba(0, 0, 0, 0.62) 82%, transparent 100%);
+    mask-image: radial-gradient(ellipse 50% 98% at 50% 50%, #000 66%, rgba(0, 0, 0, 0.62) 82%, transparent 100%);
   }
   /* When heading has no right-side action buttons, shift artwork gracefully right */
   .workspace main > .heading:not(:has(> :nth-child(2)))::before,
   .workspace main > .heading:has(> .actions:empty)::before {
     left: auto;
-    right: 18px;
-    width: min(360px, 50%);
+    right: 26px;
+    transform: none;
+    width: min(var(--art-w, 270px), 50%);
   }
 
   .workspace main > .heading > :first-child {
@@ -938,7 +940,8 @@ html[data-appearance='star'] {
     .workspace main > .heading::before {
       left: auto;
       right: 10px;
-      width: 44%;
+      transform: none;
+      width: min(var(--art-w, 270px), 48%);
       opacity: 0.9;
     }
     .workspace main > .heading > :nth-child(2) {

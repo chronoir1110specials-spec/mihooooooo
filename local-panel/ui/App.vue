@@ -155,22 +155,22 @@ const inspectNode = ref<NodeRecord>(),
   inspectOpen = ref(false)
 const section = ref('机器管理')
 const artworks = {
-  '135842873': { id: 'fan-135842873', title: "无题", credit: "赤兔和风中", source: 'https://www.pixiv.net/artworks/135842873', load: () => import('./dorothy/fan-135842873.webp?inline') },
-  '108659676': { id: 'fan-108659676', title: "ドロシー", credit: "くう", source: 'https://www.pixiv.net/artworks/108659676', load: () => import('./dorothy/fan-108659676.webp?inline') },
-  '107750524': { id: 'fan-107750524', title: "バレリーナ·ドロシー", credit: "YOYA", source: 'https://www.pixiv.net/artworks/107750524', load: () => import('./dorothy/fan-107750524.webp?inline') },
-  '140233961': { id: 'fan-140233961', title: "New Year Dorothy", credit: "NariJade", source: 'https://www.pixiv.net/artworks/140233961', load: () => import('./dorothy/fan-140233961.webp?inline') },
-  '138462136': { id: 'fan-138462136', title: "NIKKE_Dorothy", credit: "IKA", source: 'https://www.pixiv.net/artworks/138462136', load: () => import('./dorothy/fan-138462136.webp?inline') },
-  '139891756': { id: 'fan-139891756', title: "ドロシー", credit: "Dongyu", source: 'https://www.pixiv.net/artworks/139891756', load: () => import('./dorothy/fan-139891756.webp?inline') },
-  '123029238': { id: 'fan-123029238', title: "ドロシー", credit: "DL", source: 'https://www.pixiv.net/artworks/123029238', load: () => import('./dorothy/fan-123029238.webp?inline') },
-  '114021041': { id: 'fan-114021041', title: "ドロシーちゃん", credit: "ルリ", source: 'https://www.pixiv.net/artworks/114021041', load: () => import('./dorothy/fan-114021041.webp?inline') },
-  '125671331': { id: 'fan-125671331', title: "Request_8", credit: "RUHEE ルヒ", source: 'https://www.pixiv.net/artworks/125671331', load: () => import('./dorothy/fan-125671331.webp?inline') },
-  '116448817': { id: 'fan-116448817', title: "22日目 ドロシー", credit: "咸鱼猫_Nyako", source: 'https://www.pixiv.net/artworks/116448817', load: () => import('./dorothy/fan-116448817.webp?inline') },
-  '114734026': { id: 'fan-114734026', title: "doro", credit: "Red cucumber", source: 'https://www.pixiv.net/artworks/114734026', load: () => import('./dorothy/fan-114734026.webp?inline') },
-  '105888696': { id: 'fan-105888696', title: "Dorothy: Starry Sky", credit: "Ronal1710", source: 'https://www.pixiv.net/artworks/105888696', load: () => import('./dorothy/fan-105888696.webp?inline') },
-  '120242634': { id: 'fan-120242634', title: "10日目, ドロシー", credit: "silvertsuki", source: 'https://www.pixiv.net/artworks/120242634', load: () => import('./dorothy/fan-120242634.webp?inline') },
-  '132789902': { id: 'fan-132789902', title: "ドロシー", credit: "nigi", source: 'https://www.pixiv.net/artworks/132789902', load: () => import('./dorothy/fan-132789902.webp?inline') },
-  '114751346': { id: 'fan-114751346', title: "ドロシー(ニケ)", credit: "DisgustingTokki", source: 'https://www.pixiv.net/artworks/114751346', load: () => import('./dorothy/fan-114751346.webp?inline') },
-  '108461258': { id: 'fan-108461258', title: "GODDESS", credit: "御堂ペンギン@土曜ア-71ab", source: 'https://www.pixiv.net/artworks/108461258', load: () => import('./dorothy/fan-108461258.webp?inline') },
+  '135842873': { id: 'fan-135842873', title: "无题", credit: "赤兔和风中", source: 'https://www.pixiv.net/artworks/135842873', w: '265px', pos: '50% 4%', load: () => import('./dorothy/fan-135842873.webp?inline') },
+  '108659676': { id: 'fan-108659676', title: "ドロシー", credit: "くう", source: 'https://www.pixiv.net/artworks/108659676', w: '255px', pos: '54% 4%', load: () => import('./dorothy/fan-108659676.webp?inline') },
+  '107750524': { id: 'fan-107750524', title: "バレリーナ·ドロシー", credit: "YOYA", source: 'https://www.pixiv.net/artworks/107750524', w: '245px', pos: '50% 9%', load: () => import('./dorothy/fan-107750524.webp?inline') },
+  '140233961': { id: 'fan-140233961', title: "New Year Dorothy", credit: "NariJade", source: 'https://www.pixiv.net/artworks/140233961', w: '265px', pos: '50% 8%', load: () => import('./dorothy/fan-140233961.webp?inline') },
+  '138462136': { id: 'fan-138462136', title: "NIKKE_Dorothy", credit: "IKA", source: 'https://www.pixiv.net/artworks/138462136', w: '340px', pos: '52% 9%', load: () => import('./dorothy/fan-138462136.webp?inline') },
+  '139891756': { id: 'fan-139891756', title: "ドロシー", credit: "Dongyu", source: 'https://www.pixiv.net/artworks/139891756', w: '228px', pos: '50% 18%', load: () => import('./dorothy/fan-139891756.webp?inline') },
+  '123029238': { id: 'fan-123029238', title: "ドロシー", credit: "DL", source: 'https://www.pixiv.net/artworks/123029238', w: '265px', pos: '48% 17%', load: () => import('./dorothy/fan-123029238.webp?inline') },
+  '114021041': { id: 'fan-114021041', title: "ドロシーちゃん", credit: "ルリ", source: 'https://www.pixiv.net/artworks/114021041', w: '440px', pos: '46% 18%', load: () => import('./dorothy/fan-114021041.webp?inline') },
+  '125671331': { id: 'fan-125671331', title: "Request_8", credit: "RUHEE ルヒ", source: 'https://www.pixiv.net/artworks/125671331', w: '365px', pos: '50% 35%', load: () => import('./dorothy/fan-125671331.webp?inline') },
+  '116448817': { id: 'fan-116448817', title: "22日目 ドロシー", credit: "咸鱼猫_Nyako", source: 'https://www.pixiv.net/artworks/116448817', w: '460px', pos: '48% 50%', load: () => import('./dorothy/fan-116448817.webp?inline') },
+  '114734026': { id: 'fan-114734026', title: "doro", credit: "Red cucumber", source: 'https://www.pixiv.net/artworks/114734026', w: '275px', pos: '54% 12%', load: () => import('./dorothy/fan-114734026.webp?inline') },
+  '105888696': { id: 'fan-105888696', title: "Dorothy: Starry Sky", credit: "Ronal1710", source: 'https://www.pixiv.net/artworks/105888696', w: '500px', pos: '36% 50%', load: () => import('./dorothy/fan-105888696.webp?inline') },
+  '120242634': { id: 'fan-120242634', title: "10日目, ドロシー", credit: "silvertsuki", source: 'https://www.pixiv.net/artworks/120242634', w: '260px', pos: '48% 6%', load: () => import('./dorothy/fan-120242634.webp?inline') },
+  '132789902': { id: 'fan-132789902', title: "ドロシー", credit: "nigi", source: 'https://www.pixiv.net/artworks/132789902', w: '265px', pos: '50% 2%', load: () => import('./dorothy/fan-132789902.webp?inline') },
+  '114751346': { id: 'fan-114751346', title: "ドロシー(ニケ)", credit: "DisgustingTokki", source: 'https://www.pixiv.net/artworks/114751346', w: '265px', pos: '50% 22%', load: () => import('./dorothy/fan-114751346.webp?inline') },
+  '108461258': { id: 'fan-108461258', title: "GODDESS", credit: "御堂ペンギン@土曜ア-71ab", source: 'https://www.pixiv.net/artworks/108461258', w: '275px', pos: '50% 8%', load: () => import('./dorothy/fan-108461258.webp?inline') },
 }
 const nav = [
   { title: '运行总览', icon: DataLine, art: artworks['135842873'] },
@@ -641,7 +641,16 @@ function clearCode() {
 
 <template>
   <el-config-provider :locale="language === 'en' ? en : zh"
-    ><div class="shell" :data-guide="displayedArt?.info.id" :style="{ '--guide-image': displayedArt ? `url(${displayedArt.src})` : 'none', '--welcome-image': `url(${welcomeCutout})` }">
+    ><div
+      class="shell"
+      :data-guide="displayedArt?.info.id"
+      :style="{
+        '--guide-image': displayedArt ? `url(${displayedArt.src})` : 'none',
+        '--art-w': displayedArt?.info.w || '270px',
+        '--art-pos': displayedArt?.info.pos || '50% 15%',
+        '--welcome-image': `url(${welcomeCutout})`,
+      }"
+    >
       <aside class="rail">
         <div class="brand">
           <span class="brand-emblem" aria-hidden="true">
